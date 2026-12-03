@@ -7,8 +7,40 @@ import android.widget.Button
 
 class MyKeyboardService : InputMethodService() {
 
+    private var isBangla = true
     private var isUpperCase = false
     private lateinit var letterButtons: List<Button>
+    private lateinit var spaceButton: Button
+    private lateinit var langButton: Button
+
+    // প্রভাত লেআউট (স্বাভাবিক অবস্থা) — ২৬টি বাটন
+    private val probhatLower = listOf(
+        // Row 1: q w e r t y u i o p
+        "দ", "ূ", "ে", "র", "ট", "এ", "ু", "ি", "ও", "প",
+        // Row 2: a s d f g h j k l
+        "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
+        // Row 3: z x c v b n m
+        "য", "ো", "চ", "খ", "ব", "ন", "ম"
+    )
+
+    // প্রভাত লেআউট (Shift চাপলে) — ২৬টি বাটন
+    private val probhatUpper = listOf(
+        // Row 1: Q W E R T Y U I O P
+        "ধ", "ূ", "ৈ", "ড়", "ঠ", "ঐ", "ী", "ৃ", "ঔ", "ফ",
+        // Row 2: A S D F G H J K L
+        "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
+        // Row 3: Z X C V B N M
+        "য়", "ৌ", "ছ", "্", "ভ", "ণ", "ঙ"
+    )
+
+    // ইংরেজি QWERTY লেআউট
+    private val englishLower = listOf(
+        "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
+        "a", "s", "d", "f", "g", "h", "j", "k", "l",
+        "z", "x", "c", "v", "b", "n", "m"
+    )
+
+    private val englishUpper = englishLower.map { it.uppercase() }
 
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
@@ -22,24 +54,32 @@ class MyKeyboardService : InputMethodService() {
             R.id.k_n, R.id.k_m
         )
 
-        letterButtons = ids.map { view.findViewById<Button>(it) }
+        letterButtons = ids.map { view.findViewById(it) }
+        spaceButton = view.findViewById(R.id.k_space)
+        langButton = view.findViewById(R.id.k_lang)
 
         for (btn in letterButtons) {
             btn.setOnClickListener {
                 currentInputConnection?.commitText(btn.text.toString(), 1)
                 if (isUpperCase) {
                     isUpperCase = false
-                    refreshCase()
+                    refreshKeys()
                 }
             }
         }
 
         view.findViewById<Button>(R.id.k_shift)?.setOnClickListener {
             isUpperCase = !isUpperCase
-            refreshCase()
+            refreshKeys()
         }
 
-        view.findViewById<Button>(R.id.k_space)?.setOnClickListener {
+        langButton.setOnClickListener {
+            isBangla = !isBangla
+            isUpperCase = false
+            refreshKeys()
+        }
+
+        spaceButton.setOnClickListener {
             currentInputConnection?.commitText(" ", 1)
         }
 
@@ -52,13 +92,23 @@ class MyKeyboardService : InputMethodService() {
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
         }
 
+        refreshKeys()
         return view
     }
 
-    private fun refreshCase() {
-        for (btn in letterButtons) {
-            val current = btn.text.toString()
-            btn.text = if (isUpperCase) current.uppercase() else current.lowercase()
+    private fun refreshKeys() {
+        val keys = if (isBangla) {
+            if (isUpperCase) probhatUpper else probhatLower
+        } else {
+            if (isUpperCase) englishUpper else englishLower
         }
+
+        for (i in letterButtons.indices) {
+            if (i < keys.size) {
+                letterButtons[i].text = keys[i]
+            }
+        }
+
+        spaceButton.text = if (isBangla) "বাংলা (প্রভাত)" else "English (QWERTY)"
     }
 }
