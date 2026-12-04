@@ -1,6 +1,7 @@
 package com.example.mykeyboard
 
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -159,6 +160,18 @@ class MyKeyboardService : InputMethodService() {
         return isPasswordVariation || isPinOrNumberPassword || noSuggestions
     }
 
+    private fun pasteFromClipboard() {
+        try {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            val clipText = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+            if (!clipText.isNullOrEmpty()) {
+                currentInputConnection?.commitText(clipText, 1)
+                safeUpdateSuggestions()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun getBackspaceHoldDelay(): Long {
         return try {
             val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -183,6 +196,14 @@ class MyKeyboardService : InputMethodService() {
                 startActivity(intent)
             } catch (_: Exception) {
             }
+        }
+
+        view.findViewById<ImageButton>(R.id.btnClipboardIcon)?.setOnClickListener {
+            try {
+                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            } catch (_: Exception) {
+            }
+            pasteFromClipboard()
         }
 
         val ids = listOf(
