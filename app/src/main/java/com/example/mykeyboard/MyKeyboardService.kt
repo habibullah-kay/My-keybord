@@ -1,15 +1,19 @@
 package com.example.mykeyboard
 
 import android.inputmethodservice.InputMethodService
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
 
     private var isBangla = true
     private var isUpperCase = false
-    private lateinit var letterButtons: List<Button>
+    private lateinit var keyContainers: List<View>
+    private lateinit var mainTexts: List<TextView>
+    private lateinit var subTexts: List<TextView>
     private lateinit var spaceButton: Button
     private lateinit var dariButton: Button
 
@@ -23,7 +27,7 @@ class MyKeyboardService : InputMethodService() {
         "য়", "শ", "চ", "আ", "ব", "ন", "ম", ",", "."
     )
 
-    // বাংলা প্রভাত (Shift চাপলে) — মোট ৩০টি ঘর
+    // বাংলা প্রভাত (Shift ও Long-Press অক্ষর) — মোট ৩০টি ঘর
     private val probhatUpper = listOf(
         // Row 1 (12 keys)
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
@@ -35,21 +39,15 @@ class MyKeyboardService : InputMethodService() {
 
     // ইংরেজি লেআউট — মোট ৩০টি ঘর
     private val englishLower = listOf(
-        // Row 1 (12 keys)
         "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]",
-        // Row 2 (9 keys)
         "a", "s", "d", "f", "g", "h", "j", "k", "l",
-        // Row 3 (9 keys)
         "z", "x", "c", "v", "b", "n", "m", ",", "."
     )
 
-    // ইংরেজি Shift লেআউট — মোট ৩০টি ঘর
+    // ইংরেজি Shift ও Long-Press লেআউট — মোট ৩০টি ঘর
     private val englishUpper = listOf(
-        // Row 1 (12 keys)
         "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "{", "}",
-        // Row 2 (9 keys)
         "A", "S", "D", "F", "G", "H", "J", "K", "L",
-        // Row 3 (9 keys)
         "Z", "X", "C", "V", "B", "N", "M", "<", ">"
     )
 
@@ -65,17 +63,35 @@ class MyKeyboardService : InputMethodService() {
             R.id.k_28, R.id.k_29, R.id.k_30
         )
 
-        letterButtons = ids.map { view.findViewById(it) }
+        keyContainers = ids.map { view.findViewById(it) }
+        mainTexts = keyContainers.map { it.findViewById(R.id.tvMain) }
+        subTexts = keyContainers.map { it.findViewById(R.id.tvSub) }
         spaceButton = view.findViewById(R.id.k_space)
         dariButton = view.findViewById(R.id.k_dari)
 
-        for (btn in letterButtons) {
-            btn.setOnClickListener {
-                currentInputConnection?.commitText(btn.text.toString(), 1)
+        for (i in keyContainers.indices) {
+            val container = keyContainers[i]
+
+            // সাধারণ ক্লিক: মূল অক্ষর টাইপ হবে
+            container.setOnClickListener {
+                val charToCommit = mainTexts[i].text.toString()
+                currentInputConnection?.commitText(charToCommit, 1)
                 if (isUpperCase) {
                     isUpperCase = false
                     refreshKeys()
                 }
+            }
+
+            // লং-প্রেস: উপরের হালকা Shift অক্ষরটি সরাসরি টাইপ হবে
+            container.setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val shiftChar = if (isBangla) probhatUpper[i] else englishUpper[i]
+                currentInputConnection?.commitText(shiftChar, 1)
+                if (isUpperCase) {
+                    isUpperCase = false
+                    refreshKeys()
+                }
+                true
             }
         }
 
@@ -116,15 +132,18 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun refreshKeys() {
-        val keys = if (isBangla) {
-            if (isUpperCase) probhatUpper else probhatLower
-        } else {
-            if (isUpperCase) englishUpper else englishLower
-        }
+        val lowerList = if (isBangla) probhatLower else englishLower
+        val upperList = if (isBangla) probhatUpper else englishUpper
 
-        for (i in letterButtons.indices) {
-            if (i < keys.size) {
-                letterButtons[i].text = keys[i]
+        for (i in mainTexts.indices) {
+            if (i < lowerList.size && i < upperList.size) {
+                if (isUpperCase) {
+                    mainTexts[i].text = upperList[i]
+                    subTexts[i].text = lowerList[i]
+                } else {
+                    mainTexts[i].text = lowerList[i]
+                    subTexts[i].text = upperList[i]
+                }
             }
         }
 
