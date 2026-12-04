@@ -2,6 +2,7 @@ package com.example.mykeyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
@@ -14,11 +15,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.content.Intent
-import android.widget.ImageButton
-
 
 class MyKeyboardService : InputMethodService() {
 
@@ -40,6 +39,7 @@ class MyKeyboardService : InputMethodService() {
     private val phraseCounts = mutableMapOf<String, Int>()
     private var lastCommittedWord: String? = null
 
+    // ব্যাকস্পেস চেপে ধরে রাখলে একটানা মোছার জন্য Handler
     private val deleteHandler = Handler(Looper.getMainLooper())
     private val deleteRunnable = object : Runnable {
         override fun run() {
@@ -105,18 +105,21 @@ class MyKeyboardService : InputMethodService() {
         "Z", "X", "C", "V", "B", "N", "M", "<", ">"
     )
 
+    // বাংলা সংখ্যা ও চিহ্ন (স্বাভাবিক) — ৩০টি ঘর
     private val banglaSymbolLower = listOf(
         "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "৳", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
         "!", "@", "#", "$", "&", "?", ":", ";"
     )
 
+    // বাংলা সংখ্যা ও চিহ্ন (Shift ও Long-Press) — ৩০টি ঘর
     private val banglaSymbolUpper = listOf(
         "~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆", "£", "¢",
         "^", "_", "\\", "{", "}", "<", ">", "«", "»",
         "¡", "€", "¥", "§", "™", "¿", "\"", "'"
     )
 
+    // ইংরেজি সংখ্যা ও চিহ্ন — ৩০টি ঘর
     private val englishSymbolLower = listOf(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "$", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
@@ -138,6 +141,13 @@ class MyKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
         suggestionContainer = view.findViewById(R.id.suggestionContainer)
+
+        view.findViewById<ImageButton>(R.id.btnKeyboardIcon)?.setOnClickListener {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        }
 
         val ids = listOf(
             R.id.k_1, R.id.k_2, R.id.k_3, R.id.k_4, R.id.k_5, R.id.k_6,
@@ -300,7 +310,6 @@ class MyKeyboardService : InputMethodService() {
             ?.replace(Regex("\\s+"), " ")
             ?: return
 
-        // অন্তত ২টি শব্দ বা ৬ অক্ষরের বাক্যাংশ গণনা করা হবে
         if (lastClause.contains(" ") && lastClause.length >= 6) {
             phraseCounts[lastClause] = (phraseCounts[lastClause] ?: 0) + 1
         }
@@ -331,8 +340,11 @@ class MyKeyboardService : InputMethodService() {
     private fun getFrequentPhraseMatches(startPrefix: String): List<String> {
         if (startPrefix.isEmpty()) return emptyList()
         return phraseCounts.entries
-            // ১০ বারের বেশি ব্যবহার হলে (> 10) প্রথম অক্ষর লিখলেই পুরো বাক্য সাজেশনে আসবে
-            .filter { it.value > 10 && it.key.startsWith(startPrefix, ignoreCase = true) && it.key.length > startPrefix.length }
+            .filter {
+                it.value > 10 &&
+                    it.key.startsWith(startPrefix, ignoreCase = true) &&
+                    it.key.length > startPrefix.length
+            }
             .sortedByDescending { it.value }
             .map { it.key }
     }
@@ -345,14 +357,10 @@ class MyKeyboardService : InputMethodService() {
         val sentencePrefix = getSentenceStartPrefix()
         val baseWords = if (isBangla) baseBanglaWords else baseEnglishWords
 
-        // ১. ১০ বারের বেশি ব্যবহৃত বাক্যের ম্যাচ (প্রথম অক্ষর থেকেই)
         val phraseMatches = getFrequentPhraseMatches(sentencePrefix)
-
-        // ২. লাগাতার ২ বার ব্যবহৃত শব্দ-যুগলের পরবর্তী শব্দ
         val bigramMatches = getNextBigramCandidates(lastCommittedWord)
             .filter { wordPrefix.isEmpty() || it.startsWith(wordPrefix, ignoreCase = true) }
 
-        // ৩. অধিক ব্যবহৃত শব্দের তালিকা (ব্যবহারের সংখ্যা অনুযায়ী সাজানো)
         val allKnownWords = (wordCounts.keys + baseWords).distinct()
         val rankedByFrequency = allKnownWords.sortedWith(
             compareByDescending<String> { wordCounts[it] ?: 0 }
@@ -370,8 +378,7 @@ class MyKeyboardService : InputMethodService() {
             (startsWithFreq + containsFreq).distinct().take(8)
         }
 
-        // সাজেশন চিপ তৈরি: প্রথমে ১০+ বার ব্যবহৃত বাক্য, তারপর ২+ বার হওয়া বিগ্রাম শব্দ, এরপর অধিক ব্যবহৃত শব্দ
-        val combinedItems = mutableListOf<Pair<String, Boolean>>() // Pair(text, isFullPhrase)
+        val combinedItems = mutableListOf<Pair<String, Boolean>>()
 
         for (phrase in phraseMatches.take(3)) {
             if (combinedItems.none { it.first == phrase }) {
