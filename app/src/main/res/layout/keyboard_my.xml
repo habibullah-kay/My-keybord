@@ -6,7 +6,7 @@
     android:background="#FFFFFF"
     android:padding="4dp">
 
-    <!-- কিবোর্ডের উপরে সাজেশন বার (বাম পাশে গোলাকৃতি আইকন + ডানে স্ক্রলযোগ্য সাজেশন) -->
+    <!-- কিবোর্ডের উপরে সাজেশন বার (কিবোর্ড আইকন + ক্লিপবোর্ড আইকন + ডানে স্ক্রলযোগ্য সাজেশন) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="40dp"
@@ -20,12 +20,23 @@
             android:id="@+id/btnKeyboardIcon"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:background="@android:color/transparent"
             android:contentDescription="My Keyboard Settings"
             android:padding="0dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_my_key_circle" />
+
+        <ImageButton
+            android:id="@+id/btnClipboardIcon"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_circle_icon"
+            android:contentDescription="Paste from Clipboard"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/ic_menu_paste" />
 
         <HorizontalScrollView
             android:id="@+id/suggestionScrollView"
