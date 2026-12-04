@@ -48,10 +48,69 @@
             android:textColor="#0F172A"
             android:backgroundTint="#E2E8F0" />
 
+        <!-- ব্যাকস্পেস হোল্ড টাইম সেটিংস -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:padding="14dp"
+            android:background="#FFFFFF"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvBackspaceDelayLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ব্যাকস্পেস চেপে ধরে রাখার সময়: 350 ms"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="#0F172A" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="স্লাইডার সরিয়ে ঠিক করুন কতক্ষণ চেপে রাখলে একটানা মোছা শুরু হবে (150 ms – 800 ms)"
+                android:textSize="12sp"
+                android:textColor="#64748B" />
+
+            <SeekBar
+                android:id="@+id/seekBackspaceDelay"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:max="650"
+                android:progress="200" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="150 ms (দ্রুত)"
+                    android:textSize="11sp"
+                    android:textColor="#64748B" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:text="800 ms (ধীরে)"
+                    android:textSize="11sp"
+                    android:textColor="#64748B" />
+            </LinearLayout>
+        </LinearLayout>
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="20dp"
             android:text="কিবোর্ড টেস্ট করুন"
             android:textSize="16sp"
             android:textStyle="bold"
@@ -76,7 +135,7 @@
             android:layout_marginTop="20dp"
             android:padding="12dp"
             android:background="#FFFFFF"
-            android:text="• নিচের বাং/EN বাটনে চাপ দিয়ে ভাষা বদলান।\n• ⇧ (Shift) চেপে যুক্তবর্ণের জন্য হসন্ত (্), চন্দ্রবিন্দু (ঁ) ও খণ্ড ত (ৎ) ব্যবহার করুন।"
+            android:text="• বাং/EN বাটনে চাপ দিয়ে বাংলা প্রভাত ও ইংরেজির মধ্যে বদলান।\n• ১২৩ বাটনে চাপ দিলে সংখ্যা ও চিহ্নের প্যানেল খুলবে।\n• ⇧ (Shift) বা লং-প্রেস করে যুক্তবর্ণ ও কারচিহ্ন ব্যবহার করুন।"
             android:textSize="13sp"
             android:textColor="#334155" />
 
