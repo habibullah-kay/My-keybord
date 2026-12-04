@@ -2,14 +2,18 @@ package com.example.mykeyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
@@ -24,15 +28,47 @@ class MyKeyboardService : InputMethodService() {
     private lateinit var spaceButton: Button
     private lateinit var dariButton: Button
     private lateinit var symButton: Button
+    private lateinit var suggestionContainer: LinearLayout
 
     // ব্যাকস্পেস চেপে ধরে রাখলে একটানা মোছার জন্য Handler
     private val deleteHandler = Handler(Looper.getMainLooper())
     private val deleteRunnable = object : Runnable {
         override fun run() {
             deleteOneChar()
+            updateSuggestions()
             deleteHandler.postDelayed(this, 60)
         }
     }
+
+    // সাজেশন বারের জন্য সাধারণ বাংলা শব্দ তালিকা (প্রয়োজনে আরও শব্দ যোগ করতে পারেন)
+    private val banglaDictionary = listOf(
+        "আমি", "আমরা", "আপনি", "আমার", "আমাদের", "আজ", "আগামীকাল", "আসা", "আলো",
+        "কথা", "কাজ", "কী", "কি", "করে", "করুন", "কিবোর্ড", "খবর", "খুব", "খাবার",
+        "গেল", "গেছে", "ঘর", "চলে", "চলুন", "ছবি", "জন্য", "জানি", "জীবন",
+        "ঠিক", "তাই", "তুমি", "তোমার", "তখন", "থেকে", "থাকুন", "দিন", "দেখা",
+        "ধন্যবাদ", "নতুন", "নাম", "নিয়ে", "না", "পড়া", "পারি", "পারবেন", "প্রভাত",
+        "ভালো", "ভালোবাসা", "মন", "মানুষ", "মতো", "যাবো", "যেতে", "রাত", "লাগে",
+        "লেখা", "লিখুন", "সব", "সময়", "সকাল", "সাথে", "হবে", "হয়েছে", "হয়"
+    )
+
+    // সাজেশন বারের জন্য সাধারণ ইংরেজি শব্দ তালিকা
+    private val englishDictionary = listOf(
+        "about", "after", "again", "all", "always", "and", "are", "because",
+        "been", "before", "best", "better", "but", "call", "can", "come",
+        "could", "day", "did", "do", "down", "even", "find", "first",
+        "for", "from", "get", "give", "go", "good", "great", "have",
+        "he", "hello", "help", "her", "here", "him", "his", "how",
+        "if", "in", "into", "is", "it", "just", "keyboard", "know",
+        "like", "little", "look", "make", "man", "many", "may", "me",
+        "more", "most", "my", "new", "no", "not", "now", "of",
+        "on", "one", "only", "or", "other", "our", "out", "over",
+        "people", "please", "say", "see", "she", "so", "some", "take",
+        "than", "that", "the", "their", "them", "then", "there", "these",
+        "they", "thing", "think", "this", "time", "to", "two", "up",
+        "us", "use", "very", "want", "way", "we", "well", "what",
+        "when", "which", "who", "will", "with", "work", "would", "year",
+        "yes", "you", "your"
+    )
 
     // বাংলা প্রভাত (স্বাভাবিক অবস্থা) — মোট ৩০টি ঘর
     private val probhatLower = listOf(
@@ -98,6 +134,7 @@ class MyKeyboardService : InputMethodService() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
+        suggestionContainer = view.findViewById(R.id.suggestionContainer)
 
         val ids = listOf(
             R.id.k_1, R.id.k_2, R.id.k_3, R.id.k_4, R.id.k_5, R.id.k_6,
@@ -125,6 +162,7 @@ class MyKeyboardService : InputMethodService() {
                     isUpperCase = false
                     refreshKeys()
                 }
+                updateSuggestions()
             }
 
             container.setOnLongClickListener {
@@ -135,6 +173,7 @@ class MyKeyboardService : InputMethodService() {
                     isUpperCase = false
                     refreshKeys()
                 }
+                updateSuggestions()
                 true
             }
         }
@@ -148,6 +187,7 @@ class MyKeyboardService : InputMethodService() {
             isSymbolMode = !isSymbolMode
             isUpperCase = false
             refreshKeys()
+            updateSuggestions()
         }
 
         view.findViewById<Button>(R.id.k_lang)?.setOnClickListener {
@@ -155,18 +195,22 @@ class MyKeyboardService : InputMethodService() {
             isSymbolMode = false
             isUpperCase = false
             refreshKeys()
+            updateSuggestions()
         }
 
         view.findViewById<Button>(R.id.k_comma)?.setOnClickListener {
             currentInputConnection?.commitText(",", 1)
+            updateSuggestions()
         }
 
         dariButton.setOnClickListener {
             currentInputConnection?.commitText(dariButton.text.toString(), 1)
+            updateSuggestions()
         }
 
         spaceButton.setOnClickListener {
             currentInputConnection?.commitText(" ", 1)
+            updateSuggestions()
         }
 
         view.findViewById<Button>(R.id.k_del)?.setOnTouchListener { v, event ->
@@ -174,6 +218,7 @@ class MyKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
                     deleteOneChar()
+                    updateSuggestions()
                     val holdDelay = getBackspaceHoldDelay()
                     deleteHandler.postDelayed(deleteRunnable, holdDelay)
                     true
@@ -181,6 +226,7 @@ class MyKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
                     deleteHandler.removeCallbacks(deleteRunnable)
+                    updateSuggestions()
                     true
                 }
                 else -> false
@@ -190,10 +236,89 @@ class MyKeyboardService : InputMethodService() {
         view.findViewById<Button>(R.id.k_enter)?.setOnClickListener {
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            updateSuggestions()
         }
 
         refreshKeys()
+        updateSuggestions()
         return view
+    }
+
+    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        updateSuggestions()
+    }
+
+    private fun getCurrentPrefix(): String {
+        val beforeText = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: return ""
+        if (beforeText.isEmpty() || beforeText.last().isWhitespace()) return ""
+        val lastToken = beforeText.takeLastWhile { !it.isWhitespace() }
+        return lastToken.trimStart('"', '\'', '(', '[', ',', '.', '।', '!', '?')
+    }
+
+    private fun updateSuggestions() {
+        suggestionContainer.removeAllViews()
+        if (isSymbolMode) return
+
+        val prefix = getCurrentPrefix()
+        val sourceList = if (isBangla) banglaDictionary else englishDictionary
+
+        val matches = if (prefix.isEmpty()) {
+            sourceList.take(8)
+        } else {
+            val lowerPrefix = prefix.lowercase()
+            val startsWithList = sourceList.filter { it.lowercase().startsWith(lowerPrefix) }
+            val containsList = sourceList.filter {
+                !it.lowercase().startsWith(lowerPrefix) && it.lowercase().contains(lowerPrefix)
+            }
+            val combined = (startsWithList + containsList).distinct().toMutableList()
+            if (combined.none { it.equals(prefix, ignoreCase = true) }) {
+                combined.add(0, prefix)
+            }
+            combined.take(8)
+        }
+
+        for (word in matches) {
+            val chip = TextView(this).apply {
+                text = word
+                textSize = 14f
+                setTextColor(Color.parseColor("#111827"))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor("#E5E7EB"))
+                }
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = dp(6)
+                }
+                layoutParams = params
+                setOnClickListener {
+                    applySuggestion(word)
+                }
+            }
+            suggestionContainer.addView(chip)
+        }
+    }
+
+    private fun applySuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        val currentPrefix = getCurrentPrefix()
+        ic.beginBatchEdit()
+        if (currentPrefix.isNotEmpty()) {
+            ic.deleteSurroundingText(currentPrefix.length, 0)
+        }
+        ic.commitText("$word ", 1)
+        ic.endBatchEdit()
+        updateSuggestions()
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     private fun refreshKeys() {
