@@ -63,17 +63,18 @@
         <Button android:id="@+id/k_del" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:layout_margin="1.5dp" android:padding="0dp" android:textSize="17sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="⌫" />
     </LinearLayout>
 
-    <!-- Row 4: Lang + Comma + Space + Dari + Enter -->
+    <!-- Row 4: 123 + Lang + Comma + Space + Dari + Enter -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="46dp"
         android:orientation="horizontal">
 
-        <Button android:id="@+id/k_lang" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.4" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="12sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="বাং/EN" />
-        <Button android:id="@+id/k_comma" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="," />
-        <Button android:id="@+id/k_space" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3.4" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="14sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="প্রভাত" />
-        <Button android:id="@+id/k_dari" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="।" />
-        <Button android:id="@+id/k_enter" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3" android:layout_margin="1.5dp" android:padding="0dp" android:textSize="17sp" android:textColor="#FFFFFF" android:backgroundTint="#2563EB" android:text="↵" />
+        <Button android:id="@+id/k_sym" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="12sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="১২৩" />
+        <Button android:id="@+id/k_lang" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.25" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="11.5sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="বাং/EN" />
+        <Button android:id="@+id/k_comma" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="," />
+        <Button android:id="@+id/k_space" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3.1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="14sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="প্রভাত" />
+        <Button android:id="@+id/k_dari" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="।" />
+        <Button android:id="@+id/k_enter" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.25" android:layout_margin="1.5dp" android:padding="0dp" android:textSize="17sp" android:textColor="#FFFFFF" android:backgroundTint="#2563EB" android:text="↵" />
     </LinearLayout>
 
 </LinearLayout>
