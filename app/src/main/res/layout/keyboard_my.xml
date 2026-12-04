@@ -6,6 +6,24 @@
     android:background="#FFFFFF"
     android:padding="4dp">
 
+    <!-- কিবোর্ডের উপরে সাজেশন বার -->
+    <HorizontalScrollView
+        android:id="@+id/suggestionScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:layout_marginBottom="3dp"
+        android:background="#F8FAFC"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/suggestionContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp" />
+    </HorizontalScrollView>
+
     <!-- Row 1: 12 keys -->
     <LinearLayout
         android:layout_width="match_parent"
