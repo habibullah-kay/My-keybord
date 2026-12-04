@@ -136,11 +136,6 @@ class MyKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
 
-        if (!isDataLoaded) {
-            loadLearnedData()
-            isDataLoaded = true
-        }
-
         suggestionContainer = view.findViewById(R.id.suggestionContainer)
 
         view.findViewById<ImageButton>(R.id.btnKeyboardIcon)?.setOnClickListener {
@@ -289,7 +284,16 @@ class MyKeyboardService : InputMethodService() {
         }
 
         refreshKeys()
-        safeUpdateSuggestions()
+
+        // ভিউ সম্পূর্ণ তৈরি হওয়ার পর ডেটা লোড ও সাজেশন বার আপডেট করা হবে
+        view.post {
+            if (!isDataLoaded) {
+                loadLearnedData()
+                isDataLoaded = true
+            }
+            safeUpdateSuggestions()
+        }
+
         return view
     }
 
