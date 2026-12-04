@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F8FAFC"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="My Keyboard"
+            android:textSize="26sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="বাংলা প্রভাত ও ইংরেজি কাস্টম কিবোর্ড অ্যাপ"
+            android:textSize="14sp"
+            android:textColor="#475569" />
+
+        <Button
+            android:id="@+id/btnEnableKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="20dp"
+            android:text="১. কিবোর্ড চালু করুন (Enable)"
+            android:textAllCaps="false"
+            android:textSize="15sp"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#2563EB" />
+
+        <Button
+            android:id="@+id/btnSelectKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:text="২. ডিফল্ট কিবোর্ড নির্বাচন করুন"
+            android:textAllCaps="false"
+            android:textSize="15sp"
+            android:textColor="#0F172A"
+            android:backgroundTint="#E2E8F0" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="কিবোর্ড টেস্ট করুন"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A" />
+
+        <EditText
+            android:id="@+id/etTestBox"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:layout_marginTop="8dp"
+            android:gravity="top|start"
+            android:hint="এখানে ট্যাপ করে বাংলা প্রভাত বা ইংরেজি লিখে দেখুন..."
+            android:inputType="textMultiLine|textCapSentences"
+            android:padding="12dp"
+            android:textColor="#0F172A"
+            android:textColorHint="#94A3B8"
+            android:background="#FFFFFF" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:padding="12dp"
+            android:background="#FFFFFF"
+            android:text="• নিচের বাং/EN বাটনে চাপ দিয়ে ভাষা বদলান।\n• ⇧ (Shift) চেপে যুক্তবর্ণের জন্য হসন্ত (্), চন্দ্রবিন্দু (ঁ) ও খণ্ড ত (ৎ) ব্যবহার করুন।"
+            android:textSize="13sp"
+            android:textColor="#334155" />
+
+    </LinearLayout>
+</ScrollView>
