@@ -1,8 +1,13 @@
 package com.example.mykeyboard
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
@@ -11,11 +16,23 @@ class MyKeyboardService : InputMethodService() {
 
     private var isBangla = true
     private var isUpperCase = false
+    private var isSymbolMode = false
+
     private lateinit var keyContainers: List<View>
     private lateinit var mainTexts: List<TextView>
     private lateinit var subTexts: List<TextView>
     private lateinit var spaceButton: Button
     private lateinit var dariButton: Button
+    private lateinit var symButton: Button
+
+    // ব্যাকস্পেস চেপে ধরে রাখলে একটানা মোছার জন্য Handler
+    private val deleteHandler = Handler(Looper.getMainLooper())
+    private val deleteRunnable = object : Runnable {
+        override fun run() {
+            deleteOneChar()
+            deleteHandler.postDelayed(this, 60)
+        }
+    }
 
     // বাংলা প্রভাত (স্বাভাবিক অবস্থা) — মোট ৩০টি ঘর
     private val probhatLower = listOf(
@@ -51,6 +68,34 @@ class MyKeyboardService : InputMethodService() {
         "Z", "X", "C", "V", "B", "N", "M", "<", ">"
     )
 
+    // বাংলা সংখ্যা ও চিহ্ন (স্বাভাবিক) — ৩০টি ঘর
+    private val banglaSymbolLower = listOf(
+        "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "৳", "%",
+        "+", "-", "*", "/", "=", "(", ")", "[", "]",
+        "!", "@", "#", "$", "&", "?", ":", ";"
+    )
+
+    // বাংলা সংখ্যা ও চিহ্ন (Shift ও Long-Press) — ৩০টি ঘর
+    private val banglaSymbolUpper = listOf(
+        "~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆", "£", "¢",
+        "^", "_", "\\", "{", "}", "<", ">", "«", "»",
+        "¡", "€", "¥", "§", "™", "¿", "\"", "'"
+    )
+
+    // ইংরেজি সংখ্যা ও চিহ্ন — ৩০টি ঘর
+    private val englishSymbolLower = listOf(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "$", "%",
+        "+", "-", "*", "/", "=", "(", ")", "[", "]",
+        "!", "@", "#", "^", "&", "?", ":", ";"
+    )
+
+    private fun getBackspaceHoldDelay(): Long {
+        val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getInt(MainActivity.KEY_BACKSPACE_DELAY, MainActivity.DEFAULT_DELAY)
+        return saved.coerceIn(MainActivity.MIN_DELAY, MainActivity.MIN_DELAY + 650).toLong()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
 
@@ -68,11 +113,11 @@ class MyKeyboardService : InputMethodService() {
         subTexts = keyContainers.map { it.findViewById(R.id.tvSub) }
         spaceButton = view.findViewById(R.id.k_space)
         dariButton = view.findViewById(R.id.k_dari)
+        symButton = view.findViewById(R.id.k_sym)
 
         for (i in keyContainers.indices) {
             val container = keyContainers[i]
 
-            // সাধারণ ক্লিক: মূল অক্ষর টাইপ হবে
             container.setOnClickListener {
                 val charToCommit = mainTexts[i].text.toString()
                 currentInputConnection?.commitText(charToCommit, 1)
@@ -82,10 +127,9 @@ class MyKeyboardService : InputMethodService() {
                 }
             }
 
-            // লং-প্রেস: উপরের হালকা Shift অক্ষরটি সরাসরি টাইপ হবে
             container.setOnLongClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                val shiftChar = if (isBangla) probhatUpper[i] else englishUpper[i]
+                val shiftChar = subTexts[i].text.toString()
                 currentInputConnection?.commitText(shiftChar, 1)
                 if (isUpperCase) {
                     isUpperCase = false
@@ -100,8 +144,15 @@ class MyKeyboardService : InputMethodService() {
             refreshKeys()
         }
 
+        symButton.setOnClickListener {
+            isSymbolMode = !isSymbolMode
+            isUpperCase = false
+            refreshKeys()
+        }
+
         view.findViewById<Button>(R.id.k_lang)?.setOnClickListener {
             isBangla = !isBangla
+            isSymbolMode = false
             isUpperCase = false
             refreshKeys()
         }
@@ -118,8 +169,22 @@ class MyKeyboardService : InputMethodService() {
             currentInputConnection?.commitText(" ", 1)
         }
 
-        view.findViewById<Button>(R.id.k_del)?.setOnClickListener {
-            currentInputConnection?.deleteSurroundingText(1, 0)
+        view.findViewById<Button>(R.id.k_del)?.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    deleteOneChar()
+                    val holdDelay = getBackspaceHoldDelay()
+                    deleteHandler.postDelayed(deleteRunnable, holdDelay)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    deleteHandler.removeCallbacks(deleteRunnable)
+                    true
+                }
+                else -> false
+            }
         }
 
         view.findViewById<Button>(R.id.k_enter)?.setOnClickListener {
@@ -132,8 +197,24 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun refreshKeys() {
-        val lowerList = if (isBangla) probhatLower else englishLower
-        val upperList = if (isBangla) probhatUpper else englishUpper
+        val lowerList: List<String>
+        val upperList: List<String>
+
+        if (isSymbolMode) {
+            if (isBangla) {
+                lowerList = banglaSymbolLower
+                upperList = banglaSymbolUpper
+            } else {
+                lowerList = englishSymbolLower
+                upperList = banglaSymbolUpper
+            }
+        } else if (isBangla) {
+            lowerList = probhatLower
+            upperList = probhatUpper
+        } else {
+            lowerList = englishLower
+            upperList = englishUpper
+        }
 
         for (i in mainTexts.indices) {
             if (i < lowerList.size && i < upperList.size) {
@@ -147,7 +228,29 @@ class MyKeyboardService : InputMethodService() {
             }
         }
 
-        spaceButton.text = if (isBangla) "প্রভাত" else "English"
+        symButton.text = if (isSymbolMode) {
+            if (isBangla) "কখগ" else "ABC"
+        } else {
+            "১২৩"
+        }
+
+        spaceButton.text = when {
+            isSymbolMode && isBangla -> "বাংলা সংখ্যা ও চিহ্ন"
+            isSymbolMode && !isBangla -> "English Symbols"
+            isBangla -> "প্রভাত"
+            else -> "English"
+        }
+
         dariButton.text = if (isBangla) "।" else "."
+    }
+
+    private fun deleteOneChar() {
+        val ic = currentInputConnection ?: return
+        val selectedText = ic.getSelectedText(0)
+        if (selectedText.isNullOrEmpty()) {
+            ic.deleteSurroundingText(1, 0)
+        } else {
+            ic.commitText("", 1)
+        }
     }
 }
