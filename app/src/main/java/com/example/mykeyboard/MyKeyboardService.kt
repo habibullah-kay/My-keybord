@@ -78,35 +78,42 @@ class MyKeyboardService : InputMethodService() {
         "yes", "you", "your"
     )
 
-    // বাংলা প্রভাত (স্বাভাবিক অবস্থা) — ঠিক ২৯টি ঘর
+    // প্রভাত কিবোর্ডের ধারাবাহিকতা
     private val probhatLower = listOf(
         "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
         "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
-        "য়", "শ", "চ", "আ", "ব", "ন", "ম", "।"
+        "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
     )
 
-    // বাংলা প্রভাত (Shift ও Long-Press অক্ষর) — ঠিক ২৯টি ঘর
+    // প্রভাত লংপ্রেস ও শিফট
     private val probhatUpper = listOf(
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
-        "য", "্", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ঁ"
+        "্য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
     )
 
-    // ইংরেজি লেআউট — ঠিক ২৬টি ঘর (A–Z)
+    // ইংরেজি লেআউট — ২৬টি অক্ষর
     private val englishLower = listOf(
         "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
         "a", "s", "d", "f", "g", "h", "j", "k", "l",
         "z", "x", "c", "v", "b", "n", "m"
     )
 
-    // ইংরেজি Shift ও Long-Press লেআউট — ঠিক ২৬টি ঘর (A–Z)
+    // ইংরেজি শিফট — বড় হাতের ২৬টি অক্ষর
     private val englishUpper = listOf(
         "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
         "A", "S", "D", "F", "G", "H", "J", "K", "L",
         "Z", "X", "C", "V", "B", "N", "M"
     )
 
-    // বাংলা সিম্বল মোড (স্বাভাবিক) — সংখ্যা বাংলায় (১–০) ও চিহ্ন — ৩০টি ঘর
+    // ইংরেজি লং-প্রেস (২৬টি ঘর — খালি অংশগুলো "")
+    private val englishLongPress = listOf(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "#", "&", "*", "-", ":", "/", "(", ")",
+        "", "", "", "", "'", "!", "?"
+    )
+
+    // বাংলা সিম্বল মোড (স্বাভাবিক) — সংখ্যা বাংলায় (১-০) ও চিহ্ন — ৩০টি ঘর
     private val banglaSymbolLower = listOf(
         "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "৳", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
@@ -120,18 +127,18 @@ class MyKeyboardService : InputMethodService() {
         "¡", "€", "¥", "§", "™", "¿", "\"", "'"
     )
 
-    // ইংরেজি সিম্বল মোড (স্বাভাবিক) — সংখ্যা ইংরেজিতে (1–0) ও চিহ্ন — ৩০টি ঘর
+    // ইংরেজি সিম্বল মোড (স্বাভাবিক) — সংখ্যা ইংরেজিতে (1-0) ও চিহ্ন — ৩০টি ঘর
     private val englishSymbolLower = listOf(
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "$", "%",
-        "+", "-", "*", "/", "=", "(", ")", "[", "]",
-        "!", "@", "#", "^", "&", "?", ":", ";"
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "#", "&", "*", "-", ":", "/", "(", ")",
+        "", "", "", "", "'", "!", "?", "", "", "", ""
     )
 
     // ইংরেজি সিম্বল মোড (Shift ও Long-Press) — ৩০টি ঘর
     private val englishSymbolUpper = listOf(
-        "~", "`", "|", "•", "√", "π", "/", "*", "^", "_", "£", "¢",
-        "~", "_", "\\", "{", "}", "<", ">", "\"", "'",
-        "!", "@", "#", "$", "&", "?", ":", ";"
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "#", "&", "*", "-", ":", "/", "(", ")",
+        "", "", "", "", "'", "!", "?", "", "", "", ""
     )
 
     private fun isSensitiveEditor(info: EditorInfo?): Boolean {
@@ -216,28 +223,32 @@ class MyKeyboardService : InputMethodService() {
             container.setOnClickListener {
                 if (i < mainTexts.size && container.visibility == View.VISIBLE) {
                     val charToCommit = mainTexts[i].text.toString()
-                    currentInputConnection?.commitText(charToCommit, 1)
-                    if (isUpperCase) {
-                        isUpperCase = false
-                        refreshKeys()
+                    if (charToCommit.isNotEmpty()) {
+                        currentInputConnection?.commitText(charToCommit, 1)
+                        if (isUpperCase) {
+                            isUpperCase = false
+                            refreshKeys()
+                        }
+                        safeUpdateSuggestions()
                     }
-                    safeUpdateSuggestions()
                 }
             }
 
             container.setOnLongClickListener {
                 if (i < subTexts.size && container.visibility == View.VISIBLE) {
-                    try {
-                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    } catch (_: Exception) {
-                    }
                     val shiftChar = subTexts[i].text.toString()
-                    currentInputConnection?.commitText(shiftChar, 1)
-                    if (isUpperCase) {
-                        isUpperCase = false
-                        refreshKeys()
+                    if (shiftChar.isNotEmpty()) {
+                        try {
+                            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        } catch (_: Exception) {
+                        }
+                        currentInputConnection?.commitText(shiftChar, 1)
+                        if (isUpperCase) {
+                            isUpperCase = false
+                            refreshKeys()
+                        }
+                        safeUpdateSuggestions()
                     }
-                    safeUpdateSuggestions()
                 }
                 true
             }
@@ -626,34 +637,37 @@ class MyKeyboardService : InputMethodService() {
 
     private fun refreshKeys() {
         val lowerList: List<String>
-        val upperList: List<String>
+        val subOrUpperList: List<String>
 
         if (isSymbolMode) {
             if (isBangla) {
                 lowerList = banglaSymbolLower
-                upperList = banglaSymbolUpper
+                subOrUpperList = banglaSymbolUpper
             } else {
                 lowerList = englishSymbolLower
-                upperList = englishSymbolUpper
+                subOrUpperList = englishSymbolUpper
             }
         } else if (isBangla) {
             lowerList = probhatLower
-            upperList = probhatUpper
+            subOrUpperList = probhatUpper
         } else {
             lowerList = englishLower
-            upperList = englishUpper
+            subOrUpperList = englishLongPress
         }
 
-        val activeCount = minOf(lowerList.size, upperList.size)
+        val activeCount = minOf(lowerList.size, subOrUpperList.size)
         for (i in keyContainers.indices) {
             if (i < activeCount && i < mainTexts.size && i < subTexts.size) {
                 keyContainers[i].visibility = View.VISIBLE
-                if (isUpperCase) {
-                    mainTexts[i].text = upperList[i]
+                if (!isSymbolMode && !isBangla && isUpperCase && i < englishUpper.size) {
+                    mainTexts[i].text = englishUpper[i]
+                    subTexts[i].text = subOrUpperList[i]
+                } else if (isUpperCase && (isSymbolMode || isBangla)) {
+                    mainTexts[i].text = subOrUpperList[i]
                     subTexts[i].text = lowerList[i]
                 } else {
                     mainTexts[i].text = lowerList[i]
-                    subTexts[i].text = upperList[i]
+                    subTexts[i].text = subOrUpperList[i]
                 }
             } else if (i < keyContainers.size) {
                 keyContainers[i].visibility = View.GONE
