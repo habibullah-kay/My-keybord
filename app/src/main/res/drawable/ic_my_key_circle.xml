@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- নিখুঁত গোলাকার ডার্ক ব্যাকগ্রাউন্ড -->
+    <path
+        android:fillColor="#141820"
+        android:pathData="M54,4 A50,50 0 1,1 53.99,4 Z" />
+
+    <!-- হালকা বর্ডার রিং -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#334155"
+        android:strokeWidth="2.5"
+        android:pathData="M54,4 A50,50 0 1,1 53.99,4 Z" />
+
+    <!-- কিবোর্ড ফ্রেম আউটলাইন -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#E5E7EB"
+        android:strokeWidth="2.2"
+        android:pathData="M24,33 L84,33 A4,4 0 0,1 88,37 L88,71 A4,4 0 0,1 84,75 L24,75 A4,4 0 0,1 20,71 L20,37 A4,4 0 0,1 24,33 Z" />
+
+    <!-- Accent key + Row 1 keys -->
+    <path android:fillColor="#3B82F6" android:pathData="M26,40 h9 v7 h-9 z" />
+    <path android:fillColor="#E5E7EB" android:pathData="M39,40 h9 v7 h-9 z" />
+    <path android:fillColor="#E5E7EB" android:pathData="M52,40 h9 v7 h-9 z" />
+    <path android:fillColor="#E5E7EB" android:pathData="M65,40 h17 v7 h-17 z" />
+
+    <!-- Row 2 keys -->
+    <path android:fillColor="#E5E7EB" android:pathData="M26,51 h12 v7 h-12 z" />
+    <path android:fillColor="#E5E7EB" android:pathData="M42,51 h9 v7 h-9 z" />
+    <path android:fillColor="#E5E7EB" android:pathData="M55,51 h9 v7 h-9 z" />
+    <path android:fillColor="#2563EB" android:pathData="M68,51 h14 v7 h-14 z" />
+
+    <!-- Spacebar -->
+    <path android:fillColor="#94A3B8" android:pathData="M35,62 h38 v6 h-38 z" />
+</vector>
