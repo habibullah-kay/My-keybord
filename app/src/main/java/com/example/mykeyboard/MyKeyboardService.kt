@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -30,7 +31,12 @@ class MyKeyboardService : InputMethodService() {
     private lateinit var symButton: Button
     private lateinit var suggestionContainer: LinearLayout
 
-    // ব্যাকস্পেস চেপে ধরে রাখলে একটানা মোছার জন্য Handler
+    // ব্যবহারকারীর শব্দের ফ্রিকোয়েন্সি, পরপর ২ শব্দের ফ্রিকোয়েন্সি ও বাক্যের ফ্রিকোয়েন্সি মেমোরি
+    private val wordCounts = mutableMapOf<String, Int>()
+    private val bigramCounts = mutableMapOf<String, Int>()
+    private val phraseCounts = mutableMapOf<String, Int>()
+    private var lastCommittedWord: String? = null
+
     private val deleteHandler = Handler(Looper.getMainLooper())
     private val deleteRunnable = object : Runnable {
         override fun run() {
@@ -40,8 +46,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    // সাজেশন বারের জন্য সাধারণ বাংলা শব্দ তালিকা (প্রয়োজনে আরও শব্দ যোগ করতে পারেন)
-    private val banglaDictionary = listOf(
+    private val baseBanglaWords = listOf(
         "আমি", "আমরা", "আপনি", "আমার", "আমাদের", "আজ", "আগামীকাল", "আসা", "আলো",
         "কথা", "কাজ", "কী", "কি", "করে", "করুন", "কিবোর্ড", "খবর", "খুব", "খাবার",
         "গেল", "গেছে", "ঘর", "চলে", "চলুন", "ছবি", "জন্য", "জানি", "জীবন",
@@ -51,8 +56,7 @@ class MyKeyboardService : InputMethodService() {
         "লেখা", "লিখুন", "সব", "সময়", "সকাল", "সাথে", "হবে", "হয়েছে", "হয়"
     )
 
-    // সাজেশন বারের জন্য সাধারণ ইংরেজি শব্দ তালিকা
-    private val englishDictionary = listOf(
+    private val baseEnglishWords = listOf(
         "about", "after", "again", "all", "always", "and", "are", "because",
         "been", "before", "best", "better", "but", "call", "can", "come",
         "could", "day", "did", "do", "down", "even", "find", "first",
@@ -72,21 +76,15 @@ class MyKeyboardService : InputMethodService() {
 
     // বাংলা প্রভাত (স্বাভাবিক অবস্থা) — মোট ৩০টি ঘর
     private val probhatLower = listOf(
-        // Row 1 (12 keys)
         "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
-        // Row 2 (9 keys)
         "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
-        // Row 3 (9 keys)
         "য়", "শ", "চ", "আ", "ব", "ন", "ম", ",", "."
     )
 
     // বাংলা প্রভাত (Shift ও Long-Press অক্ষর) — মোট ৩০টি ঘর
     private val probhatUpper = listOf(
-        // Row 1 (12 keys)
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
-        // Row 2 (9 keys)
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
-        // Row 3 (9 keys)
         "য", "্", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ঁ", "ৎ"
     )
 
@@ -104,21 +102,18 @@ class MyKeyboardService : InputMethodService() {
         "Z", "X", "C", "V", "B", "N", "M", "<", ">"
     )
 
-    // বাংলা সংখ্যা ও চিহ্ন (স্বাভাবিক) — ৩০টি ঘর
     private val banglaSymbolLower = listOf(
         "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "৳", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
         "!", "@", "#", "$", "&", "?", ":", ";"
     )
 
-    // বাংলা সংখ্যা ও চিহ্ন (Shift ও Long-Press) — ৩০টি ঘর
     private val banglaSymbolUpper = listOf(
         "~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆", "£", "¢",
         "^", "_", "\\", "{", "}", "<", ">", "«", "»",
         "¡", "€", "¥", "§", "™", "¿", "\"", "'"
     )
 
-    // ইংরেজি সংখ্যা ও চিহ্ন — ৩০টি ঘর
     private val englishSymbolLower = listOf(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "$", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
@@ -129,6 +124,11 @@ class MyKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getInt(MainActivity.KEY_BACKSPACE_DELAY, MainActivity.DEFAULT_DELAY)
         return saved.coerceIn(MainActivity.MIN_DELAY, MainActivity.MIN_DELAY + 650).toLong()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        loadLearnedData()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -199,16 +199,20 @@ class MyKeyboardService : InputMethodService() {
         }
 
         view.findViewById<Button>(R.id.k_comma)?.setOnClickListener {
+            recordCurrentWordBeforeBoundary(endSentence = false)
             currentInputConnection?.commitText(",", 1)
             updateSuggestions()
         }
 
         dariButton.setOnClickListener {
-            currentInputConnection?.commitText(dariButton.text.toString(), 1)
+            val symbol = dariButton.text.toString()
+            recordCurrentWordBeforeBoundary(endSentence = true)
+            currentInputConnection?.commitText(symbol, 1)
             updateSuggestions()
         }
 
         spaceButton.setOnClickListener {
+            recordCurrentWordBeforeBoundary(endSentence = false)
             currentInputConnection?.commitText(" ", 1)
             updateSuggestions()
         }
@@ -234,6 +238,7 @@ class MyKeyboardService : InputMethodService() {
         }
 
         view.findViewById<Button>(R.id.k_enter)?.setOnClickListener {
+            recordCurrentWordBeforeBoundary(endSentence = true)
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             updateSuggestions()
@@ -244,51 +249,159 @@ class MyKeyboardService : InputMethodService() {
         return view
     }
 
-    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         updateSuggestions()
     }
 
+    private fun recordCurrentWordBeforeBoundary(endSentence: Boolean) {
+        val beforeText = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString() ?: return
+        if (beforeText.isEmpty() || beforeText.last().isWhitespace()) {
+            if (endSentence) {
+                recordPhraseFromText(beforeText)
+                lastCommittedWord = null
+            }
+            return
+        }
+
+        val token = beforeText.takeLastWhile { !it.isWhitespace() }
+            .trim(',', '.', '।', '!', '?', ';', ':', '"', '\'', '(', ')', '[', ']')
+
+        if (token.isNotEmpty()) {
+            val currentCount = wordCounts[token] ?: 0
+            wordCounts[token] = currentCount + 1
+
+            val prev = lastCommittedWord
+            if (prev != null && prev.isNotEmpty()) {
+                val pairKey = "$prev|$token"
+                bigramCounts[pairKey] = (bigramCounts[pairKey] ?: 0) + 1
+            }
+            lastCommittedWord = token
+        }
+
+        if (endSentence) {
+            recordPhraseFromText(beforeText + if (dariButton.text.toString() == "।") "।" else ".")
+            lastCommittedWord = null
+        }
+
+        saveLearnedData()
+    }
+
+    private fun recordPhraseFromText(textWithBoundary: String) {
+        val cleaned = textWithBoundary.trim()
+        if (cleaned.isEmpty()) return
+        val lastClause = cleaned
+            .split('।', '.', '!', '?', '\n')
+            .lastOrNull { it.isNotBlank() }
+            ?.trim()
+            ?.replace(Regex("\\s+"), " ")
+            ?: return
+
+        // অন্তত ২টি শব্দ বা ৬ অক্ষরের বাক্যাংশ গণনা করা হবে
+        if (lastClause.contains(" ") && lastClause.length >= 6) {
+            phraseCounts[lastClause] = (phraseCounts[lastClause] ?: 0) + 1
+        }
+    }
+
     private fun getCurrentPrefix(): String {
-        val beforeText = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: return ""
+        val beforeText = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: return ""
         if (beforeText.isEmpty() || beforeText.last().isWhitespace()) return ""
         val lastToken = beforeText.takeLastWhile { !it.isWhitespace() }
         return lastToken.trimStart('"', '\'', '(', '[', ',', '.', '।', '!', '?')
+    }
+
+    private fun getSentenceStartPrefix(): String {
+        val beforeText = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return ""
+        val clause = beforeText.split('।', '.', '!', '?', '\n').lastOrNull() ?: return ""
+        return clause.trimStart()
+    }
+
+    private fun getNextBigramCandidates(prevWord: String?): List<String> {
+        if (prevWord.isNullOrEmpty()) return emptyList()
+        val prefix = "$prevWord|"
+        return bigramCounts.entries
+            .filter { it.key.startsWith(prefix) && it.value >= 2 }
+            .sortedByDescending { it.value }
+            .mapNotNull { it.key.removePrefix(prefix).takeIf { next -> next.isNotEmpty() } }
+    }
+
+    private fun getFrequentPhraseMatches(startPrefix: String): List<String> {
+        if (startPrefix.isEmpty()) return emptyList()
+        return phraseCounts.entries
+            // ১০ বারের বেশি ব্যবহার হলে (> 10) প্রথম অক্ষর লিখলেই পুরো বাক্য সাজেশনে আসবে
+            .filter { it.value > 10 && it.key.startsWith(startPrefix, ignoreCase = true) && it.key.length > startPrefix.length }
+            .sortedByDescending { it.value }
+            .map { it.key }
     }
 
     private fun updateSuggestions() {
         suggestionContainer.removeAllViews()
         if (isSymbolMode) return
 
-        val prefix = getCurrentPrefix()
-        val sourceList = if (isBangla) banglaDictionary else englishDictionary
+        val wordPrefix = getCurrentPrefix()
+        val sentencePrefix = getSentenceStartPrefix()
+        val baseWords = if (isBangla) baseBanglaWords else baseEnglishWords
 
-        val matches = if (prefix.isEmpty()) {
-            sourceList.take(8)
+        // ১. ১০ বারের বেশি ব্যবহৃত বাক্যের ম্যাচ (প্রথম অক্ষর থেকেই)
+        val phraseMatches = getFrequentPhraseMatches(sentencePrefix)
+
+        // ২. লাগাতার ২ বার ব্যবহৃত শব্দ-যুগলের পরবর্তী শব্দ
+        val bigramMatches = getNextBigramCandidates(lastCommittedWord)
+            .filter { wordPrefix.isEmpty() || it.startsWith(wordPrefix, ignoreCase = true) }
+
+        // ৩. অধিক ব্যবহৃত শব্দের তালিকা (ব্যবহারের সংখ্যা অনুযায়ী সাজানো)
+        val allKnownWords = (wordCounts.keys + baseWords).distinct()
+        val rankedByFrequency = allKnownWords.sortedWith(
+            compareByDescending<String> { wordCounts[it] ?: 0 }
+                .thenBy { it.length }
+        )
+
+        val wordMatches = if (wordPrefix.isEmpty()) {
+            rankedByFrequency.take(8)
         } else {
-            val lowerPrefix = prefix.lowercase()
-            val startsWithList = sourceList.filter { it.lowercase().startsWith(lowerPrefix) }
-            val containsList = sourceList.filter {
+            val lowerPrefix = wordPrefix.lowercase()
+            val startsWithFreq = rankedByFrequency.filter { it.lowercase().startsWith(lowerPrefix) }
+            val containsFreq = rankedByFrequency.filter {
                 !it.lowercase().startsWith(lowerPrefix) && it.lowercase().contains(lowerPrefix)
             }
-            val combined = (startsWithList + containsList).distinct().toMutableList()
-            if (combined.none { it.equals(prefix, ignoreCase = true) }) {
-                combined.add(0, prefix)
-            }
-            combined.take(8)
+            (startsWithFreq + containsFreq).distinct().take(8)
         }
 
-        for (word in matches) {
+        // সাজেশন চিপ তৈরি: প্রথমে ১০+ বার ব্যবহৃত বাক্য, তারপর ২+ বার হওয়া বিগ্রাম শব্দ, এরপর অধিক ব্যবহৃত শব্দ
+        val combinedItems = mutableListOf<Pair<String, Boolean>>() // Pair(text, isFullPhrase)
+
+        for (phrase in phraseMatches.take(3)) {
+            if (combinedItems.none { it.first == phrase }) {
+                combinedItems.add(phrase to true)
+            }
+        }
+        for (bg in bigramMatches.take(3)) {
+            if (combinedItems.none { it.first == bg }) {
+                combinedItems.add(bg to false)
+            }
+        }
+        for (w in wordMatches) {
+            if (combinedItems.size >= 9) break
+            if (combinedItems.none { it.first == w }) {
+                combinedItems.add(w to false)
+            }
+        }
+
+        if (wordPrefix.isNotEmpty() && combinedItems.none { it.first.equals(wordPrefix, ignoreCase = true) }) {
+            combinedItems.add(0, wordPrefix to false)
+        }
+
+        for ((itemText, isPhrase) in combinedItems) {
             val chip = TextView(this).apply {
-                text = word
+                text = if (isPhrase) "★ $itemText" else itemText
                 textSize = 14f
-                setTextColor(Color.parseColor("#111827"))
+                setTextColor(if (isPhrase) Color.parseColor("#1E3A8A") else Color.parseColor("#111827"))
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(14).toFloat()
-                    setColor(Color.parseColor("#E5E7EB"))
+                    setColor(if (isPhrase) Color.parseColor("#DBEAFE") else Color.parseColor("#E5E7EB"))
                 }
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -298,14 +411,18 @@ class MyKeyboardService : InputMethodService() {
                 }
                 layoutParams = params
                 setOnClickListener {
-                    applySuggestion(word)
+                    if (isPhrase) {
+                        applyFullPhrase(itemText)
+                    } else {
+                        applyWordSuggestion(itemText)
+                    }
                 }
             }
             suggestionContainer.addView(chip)
         }
     }
 
-    private fun applySuggestion(word: String) {
+    private fun applyWordSuggestion(word: String) {
         val ic = currentInputConnection ?: return
         val currentPrefix = getCurrentPrefix()
         ic.beginBatchEdit()
@@ -314,7 +431,66 @@ class MyKeyboardService : InputMethodService() {
         }
         ic.commitText("$word ", 1)
         ic.endBatchEdit()
+
+        wordCounts[word] = (wordCounts[word] ?: 0) + 1
+        val prev = lastCommittedWord
+        if (prev != null && prev.isNotEmpty()) {
+            val pairKey = "$prev|$word"
+            bigramCounts[pairKey] = (bigramCounts[pairKey] ?: 0) + 1
+        }
+        lastCommittedWord = word
+        saveLearnedData()
         updateSuggestions()
+    }
+
+    private fun applyFullPhrase(phrase: String) {
+        val ic = currentInputConnection ?: return
+        val sentencePrefix = getSentenceStartPrefix()
+        ic.beginBatchEdit()
+        if (sentencePrefix.isNotEmpty()) {
+            ic.deleteSurroundingText(sentencePrefix.length, 0)
+        }
+        ic.commitText("$phrase ", 1)
+        ic.endBatchEdit()
+
+        phraseCounts[phrase] = (phraseCounts[phrase] ?: 0) + 1
+        lastCommittedWord = phrase.substringAfterLast(" ").takeIf { it.isNotEmpty() }
+        saveLearnedData()
+        updateSuggestions()
+    }
+
+    private fun saveLearnedData() {
+        val prefs = getSharedPreferences("keyboard_smart_dict", Context.MODE_PRIVATE)
+        val wordStr = wordCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
+        val bigramStr = bigramCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
+        val phraseStr = phraseCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
+        prefs.edit()
+            .putString("words", wordStr)
+            .putString("bigrams", bigramStr)
+            .putString("phrases", phraseStr)
+            .apply()
+    }
+
+    private fun loadLearnedData() {
+        val prefs = getSharedPreferences("keyboard_smart_dict", Context.MODE_PRIVATE)
+        parseMap(prefs.getString("words", ""), wordCounts)
+        parseMap(prefs.getString("bigrams", ""), bigramCounts)
+        parseMap(prefs.getString("phrases", ""), phraseCounts)
+    }
+
+    private fun parseMap(raw: String?, target: MutableMap<String, Int>) {
+        target.clear()
+        if (raw.isNullOrEmpty()) return
+        for (entry in raw.split(";;")) {
+            val idx = entry.lastIndexOf("::")
+            if (idx > 0) {
+                val k = entry.substring(0, idx)
+                val v = entry.substring(idx + 2).toIntOrNull()
+                if (k.isNotEmpty() && v != null) {
+                    target[k] = v
+                }
+            }
+        }
     }
 
     private fun dp(value: Int): Int {
