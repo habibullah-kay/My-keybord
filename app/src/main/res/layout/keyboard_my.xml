@@ -9,57 +9,57 @@
     <!-- Row 1: 12 keys -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="48dp"
         android:orientation="horizontal">
 
-        <Button android:id="@+id/k_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="দ" />
-        <Button android:id="@+id/k_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ূ" />
-        <Button android:id="@+id/k_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ী" />
-        <Button android:id="@+id/k_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="র" />
-        <Button android:id="@+id/k_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ট" />
-        <Button android:id="@+id/k_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="এ" />
-        <Button android:id="@+id/k_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ু" />
-        <Button android:id="@+id/k_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ি" />
-        <Button android:id="@+id/k_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ও" />
-        <Button android:id="@+id/k_10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="প" />
-        <Button android:id="@+id/k_11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ে" />
-        <Button android:id="@+id/k_12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ো" />
+        <include android:id="@+id/k_1" layout="@layout/key_item" />
+        <include android:id="@+id/k_2" layout="@layout/key_item" />
+        <include android:id="@+id/k_3" layout="@layout/key_item" />
+        <include android:id="@+id/k_4" layout="@layout/key_item" />
+        <include android:id="@+id/k_5" layout="@layout/key_item" />
+        <include android:id="@+id/k_6" layout="@layout/key_item" />
+        <include android:id="@+id/k_7" layout="@layout/key_item" />
+        <include android:id="@+id/k_8" layout="@layout/key_item" />
+        <include android:id="@+id/k_9" layout="@layout/key_item" />
+        <include android:id="@+id/k_10" layout="@layout/key_item" />
+        <include android:id="@+id/k_11" layout="@layout/key_item" />
+        <include android:id="@+id/k_12" layout="@layout/key_item" />
     </LinearLayout>
 
     <!-- Row 2: 9 keys -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="48dp"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp">
 
-        <Button android:id="@+id/k_13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="া" />
-        <Button android:id="@+id/k_14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="স" />
-        <Button android:id="@+id/k_15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ড" />
-        <Button android:id="@+id/k_16" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ত" />
-        <Button android:id="@+id/k_17" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="গ" />
-        <Button android:id="@+id/k_18" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="হ" />
-        <Button android:id="@+id/k_19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="জ" />
-        <Button android:id="@+id/k_20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ক" />
-        <Button android:id="@+id/k_21" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ল" />
+        <include android:id="@+id/k_13" layout="@layout/key_item" />
+        <include android:id="@+id/k_14" layout="@layout/key_item" />
+        <include android:id="@+id/k_15" layout="@layout/key_item" />
+        <include android:id="@+id/k_16" layout="@layout/key_item" />
+        <include android:id="@+id/k_17" layout="@layout/key_item" />
+        <include android:id="@+id/k_18" layout="@layout/key_item" />
+        <include android:id="@+id/k_19" layout="@layout/key_item" />
+        <include android:id="@+id/k_20" layout="@layout/key_item" />
+        <include android:id="@+id/k_21" layout="@layout/key_item" />
     </LinearLayout>
 
     <!-- Row 3: Shift + 9 keys + Backspace -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="48dp"
         android:orientation="horizontal">
 
         <Button android:id="@+id/k_shift" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:layout_margin="1.5dp" android:padding="0dp" android:textSize="17sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="⇧" />
-        <Button android:id="@+id/k_22" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="য়" />
-        <Button android:id="@+id/k_23" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="শ" />
-        <Button android:id="@+id/k_24" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="চ" />
-        <Button android:id="@+id/k_25" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="আ" />
-        <Button android:id="@+id/k_26" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ব" />
-        <Button android:id="@+id/k_27" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ন" />
-        <Button android:id="@+id/k_28" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="ম" />
-        <Button android:id="@+id/k_29" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="," />
-        <Button android:id="@+id/k_30" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="1.5dp" android:padding="0dp" android:textAllCaps="false" android:textSize="16sp" android:textColor="#111827" android:backgroundTint="#F1F3F5" android:text="." />
+        <include android:id="@+id/k_22" layout="@layout/key_item" />
+        <include android:id="@+id/k_23" layout="@layout/key_item" />
+        <include android:id="@+id/k_24" layout="@layout/key_item" />
+        <include android:id="@+id/k_25" layout="@layout/key_item" />
+        <include android:id="@+id/k_26" layout="@layout/key_item" />
+        <include android:id="@+id/k_27" layout="@layout/key_item" />
+        <include android:id="@+id/k_28" layout="@layout/key_item" />
+        <include android:id="@+id/k_29" layout="@layout/key_item" />
+        <include android:id="@+id/k_30" layout="@layout/key_item" />
         <Button android:id="@+id/k_del" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:layout_margin="1.5dp" android:padding="0dp" android:textSize="17sp" android:textColor="#111827" android:backgroundTint="#DCE1E7" android:text="⌫" />
     </LinearLayout>
 
