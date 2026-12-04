@@ -11,52 +11,63 @@ class MyKeyboardService : InputMethodService() {
     private var isUpperCase = false
     private lateinit var letterButtons: List<Button>
     private lateinit var spaceButton: Button
-    private lateinit var langButton: Button
+    private lateinit var dariButton: Button
 
-    // প্রভাত লেআউট (স্বাভাবিক অবস্থা) — ২৬টি বাটন
+    // বাংলা প্রভাত (স্বাভাবিক অবস্থা) — মোট ৩০টি ঘর
     private val probhatLower = listOf(
-        // Row 1: q w e r t y u i o p
-        "দ", "ূ", "ে", "র", "ট", "এ", "ু", "ি", "ও", "প",
-        // Row 2: a s d f g h j k l
+        // Row 1 (12 keys)
+        "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
+        // Row 2 (9 keys)
         "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
-        // Row 3: z x c v b n m
-        "য", "ো", "চ", "খ", "ব", "ন", "ম"
+        // Row 3 (9 keys)
+        "য়", "শ", "চ", "আ", "ব", "ন", "ম", ",", "."
     )
 
-    // প্রভাত লেআউট (Shift চাপলে) — ২৬টি বাটন
+    // বাংলা প্রভাত (Shift চাপলে) — মোট ৩০টি ঘর
     private val probhatUpper = listOf(
-        // Row 1: Q W E R T Y U I O P
-        "ধ", "ূ", "ৈ", "ড়", "ঠ", "ঐ", "ী", "ৃ", "ঔ", "ফ",
-        // Row 2: A S D F G H J K L
+        // Row 1 (12 keys)
+        "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
+        // Row 2 (9 keys)
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
-        // Row 3: Z X C V B N M
-        "য়", "ৌ", "ছ", "্", "ভ", "ণ", "ঙ"
+        // Row 3 (9 keys)
+        "য", "্", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ঁ", "ৎ"
     )
 
-    // ইংরেজি QWERTY লেআউট
+    // ইংরেজি লেআউট — মোট ৩০টি ঘর
     private val englishLower = listOf(
-        "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
+        // Row 1 (12 keys)
+        "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]",
+        // Row 2 (9 keys)
         "a", "s", "d", "f", "g", "h", "j", "k", "l",
-        "z", "x", "c", "v", "b", "n", "m"
+        // Row 3 (9 keys)
+        "z", "x", "c", "v", "b", "n", "m", ",", "."
     )
 
-    private val englishUpper = englishLower.map { it.uppercase() }
+    // ইংরেজি Shift লেআউট — মোট ৩০টি ঘর
+    private val englishUpper = listOf(
+        // Row 1 (12 keys)
+        "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "{", "}",
+        // Row 2 (9 keys)
+        "A", "S", "D", "F", "G", "H", "J", "K", "L",
+        // Row 3 (9 keys)
+        "Z", "X", "C", "V", "B", "N", "M", "<", ">"
+    )
 
     override fun onCreateInputView(): View {
         val view = layoutInflater.inflate(R.layout.keyboard_my, null)
 
         val ids = listOf(
-            R.id.k_q, R.id.k_w, R.id.k_e, R.id.k_r, R.id.k_t,
-            R.id.k_y, R.id.k_u, R.id.k_i, R.id.k_o, R.id.k_p,
-            R.id.k_a, R.id.k_s, R.id.k_d, R.id.k_f, R.id.k_g,
-            R.id.k_h, R.id.k_j, R.id.k_k, R.id.k_l,
-            R.id.k_z, R.id.k_x, R.id.k_c, R.id.k_v, R.id.k_b,
-            R.id.k_n, R.id.k_m
+            R.id.k_1, R.id.k_2, R.id.k_3, R.id.k_4, R.id.k_5, R.id.k_6,
+            R.id.k_7, R.id.k_8, R.id.k_9, R.id.k_10, R.id.k_11, R.id.k_12,
+            R.id.k_13, R.id.k_14, R.id.k_15, R.id.k_16, R.id.k_17, R.id.k_18,
+            R.id.k_19, R.id.k_20, R.id.k_21,
+            R.id.k_22, R.id.k_23, R.id.k_24, R.id.k_25, R.id.k_26, R.id.k_27,
+            R.id.k_28, R.id.k_29, R.id.k_30
         )
 
         letterButtons = ids.map { view.findViewById(it) }
         spaceButton = view.findViewById(R.id.k_space)
-        langButton = view.findViewById(R.id.k_lang)
+        dariButton = view.findViewById(R.id.k_dari)
 
         for (btn in letterButtons) {
             btn.setOnClickListener {
@@ -73,10 +84,18 @@ class MyKeyboardService : InputMethodService() {
             refreshKeys()
         }
 
-        langButton.setOnClickListener {
+        view.findViewById<Button>(R.id.k_lang)?.setOnClickListener {
             isBangla = !isBangla
             isUpperCase = false
             refreshKeys()
+        }
+
+        view.findViewById<Button>(R.id.k_comma)?.setOnClickListener {
+            currentInputConnection?.commitText(",", 1)
+        }
+
+        dariButton.setOnClickListener {
+            currentInputConnection?.commitText(dariButton.text.toString(), 1)
         }
 
         spaceButton.setOnClickListener {
@@ -109,6 +128,7 @@ class MyKeyboardService : InputMethodService() {
             }
         }
 
-        spaceButton.text = if (isBangla) "বাংলা (প্রভাত)" else "English (QWERTY)"
+        spaceButton.text = if (isBangla) "প্রভাত" else "English"
+        dariButton.text = if (isBangla) "।" else "."
     }
 }
