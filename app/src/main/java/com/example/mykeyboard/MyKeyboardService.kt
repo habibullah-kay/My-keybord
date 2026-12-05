@@ -25,6 +25,29 @@ import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
 
+    // =====================================================
+    //  মাপ (এখানের সংখ্যা বদলে মাপ ঠিক করুন)
+    // =====================================================
+
+    // উচ্চতা ও ফাঁক (dp)
+    private val keyHeightDp = 42      // কী-র উচ্চতা
+    private val rowGapDp = 10         // সারি থেকে সারির ফাঁক
+    private val keyGapDp = 6          // কী থেকে কী-র ফাঁক
+    private val sidePadDp = 4         // কিবোর্ডের দুপাশের জায়গা
+    private val topBottomPadDp = 6    // কিবোর্ডের ওপর-নিচের জায়গা
+
+    // চওড়া (ভাগ: প্রতি সারির যোগফল ১০৫৬ রাখুন)
+    private val w1 = 88f              // সারি ১: প্রতিটা কী
+    private val w2 = 103f             // সারি ২: প্রতিটা কী
+    private val w2Spacer = 64.5f      // সারি ২: দুপাশের ফাঁকা
+    private val w3 = 88f              // সারি ৩: অক্ষরের কী
+    private val w3Side = 132f         // সারি ৩: শিফট ও ব্যাকস্পেস
+    private val w4Big = 185f          // সারি ৪: ১২৩ ও এন্টার
+    private val w4Small = 98f         // সারি ৪: কমা ও দাড়ি
+    private val w4Space = 490f        // সারি ৪: স্পেস
+
+    // =====================================================
+
     private val lower = listOf(
         "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
         "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
@@ -46,14 +69,6 @@ class MyKeyboardService : InputMethodService() {
 
     // হালকা লেখার রং
     private val hintColor = 0xFF9CA3AF.toInt()
-
-    // কী-র উচ্চতা
-    private val keyH get() = dp(48)
-
-    // মাঝের সারির কী-র ভাগ ও দুপাশের ফাঁকা (মোট ১২ ভাগ)
-    // প্রান্তের কী-র মাঝ = শিফট/ব্যাকস্পেস কী-র মাঝ (০.৭৫ ভাগ)
-    private val midKeyW = 1.31f
-    private val midSpacer = 0.105f
 
     // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
     private fun extraFor(i: Int): String? = when (i) {
@@ -189,9 +204,20 @@ class MyKeyboardService : InputMethodService() {
         handler.removeCallbacks(deleteRunnable)
     }
 
-    private fun dp(v: Int) = (resources.displayMetrics.density * v).toInt()
+    private fun dp(v: Int) = (resources.displayMetrics.density * v + 0.5f).toInt()
+
+    private val keyH get() = dp(keyHeightDp)
 
     private val iconColor = 0xFF374151.toInt()
+
+    // একটা কী-র জায়গা: চওড়া = ভাগ, চারপাশে ফাঁকার অর্ধেক করে মার্জিন
+    private fun cellLp(weight: Float): LinearLayout.LayoutParams {
+        val hm = dp(keyGapDp) / 2
+        val vm = dp(rowGapDp) / 2
+        return LinearLayout.LayoutParams(0, keyH, weight).apply {
+            setMargins(hm, vm, hm, vm)
+        }
+    }
 
     private fun keyBackground(normal: Int): StateListDrawable {
         fun shape(color: Int) = GradientDrawable().apply {
@@ -204,7 +230,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun key(label: String, weight: Float = 1f, onTap: () -> Unit): Button {
+    private fun key(label: String, weight: Float, onTap: () -> Unit): Button {
         return Button(this).apply {
             text = label
             isAllCaps = false
@@ -212,23 +238,19 @@ class MyKeyboardService : InputMethodService() {
             setTextColor(0xFF111827.toInt())
             background = keyBackground(0xFFD1D5DB.toInt())
             setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
+            layoutParams = cellLp(weight)
             setOnClickListener { onTap() }
         }
     }
 
-    private fun iconKey(kind: Int, weight: Float = 1f, onTap: () -> Unit): ImageView {
+    private fun iconKey(kind: Int, weight: Float, onTap: () -> Unit): ImageView {
         return ImageView(this).apply {
             setImageDrawable(IconDrawable(kind, iconColor))
             scaleType = ImageView.ScaleType.FIT_XY
             background = keyBackground(0xFFD1D5DB.toInt())
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
+            layoutParams = cellLp(weight)
             setOnClickListener { onTap() }
         }
     }
@@ -236,7 +258,7 @@ class MyKeyboardService : InputMethodService() {
     // খালি জায়গা (মাঝের সারির দুপাশে)
     private fun spacer(weight: Float): View {
         return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, keyH, weight)
+            layoutParams = LinearLayout.LayoutParams(0, keyH + dp(rowGapDp), weight)
         }
     }
 
@@ -387,7 +409,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun letterKey(i: Int, weight: Float = 1f): FrameLayout {
+    private fun letterKey(i: Int, weight: Float): FrameLayout {
         val main = TextView(this).apply {
             text = lower[i]
             textSize = 18f
@@ -404,9 +426,7 @@ class MyKeyboardService : InputMethodService() {
         return FrameLayout(this).apply {
             background = keyBackground(0xFFFFFFFF.toInt())
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
+            layoutParams = cellLp(weight)
             addView(
                 main,
                 FrameLayout.LayoutParams(
@@ -429,8 +449,8 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun deleteKey(): ImageView {
-        return iconKey(2, 1.5f) {}.apply {
+    private fun deleteKey(weight: Float): ImageView {
+        return iconKey(2, weight) {}.apply {
             setOnClickListener(null)
             setOnTouchListener { v, e ->
                 when (e.actionMasked) {
@@ -472,33 +492,39 @@ class MyKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
         }
 
-        // সারি ১: ১২টা কী (মোট ১২ ভাগ)
-        root.addView(row((0 until 12).map { letterKey(it) }))
+        // সারি ১: ১২টা কী
+        root.addView(row((0 until 12).map { letterKey(it, w1) }))
 
-        // সারি ২: ৯টা কী, প্রান্তের কী-র মাঝ = শিফট/ব্যাকস্পেস কী-র মাঝ
+        // সারি ২: ৯টা কী, দুপাশে ফাঁকা
         root.addView(
             row(
-                listOf(spacer(midSpacer)) +
-                    (12 until 21).map { letterKey(it, midKeyW) } +
-                    listOf(spacer(midSpacer))
+                listOf(spacer(w2Spacer)) +
+                    (12 until 21).map { letterKey(it, w2) } +
+                    listOf(spacer(w2Spacer))
             )
         )
 
-        // সারি ৩: বামে শিফট (১.৫), ৯টা কী, ডানে ব্যাকস্পেস (১.৫)
-        val shift = iconKey(0, 1.5f) {
+        // সারি ৩: বামে শিফট, ৯টা কী, ডানে ব্যাকস্পেস
+        val shift = iconKey(0, w3Side) {
             if (mode != 2) {
                 mode = if (mode == 1) 0 else 1
                 refreshKeys()
             }
         }
         shiftKey = shift
-        root.addView(row(listOf<View>(shift) + (21 until 30).map { letterKey(it) } + deleteKey()))
+        root.addView(
+            row(
+                listOf<View>(shift) +
+                    (21 until 30).map { letterKey(it, w3) } +
+                    deleteKey(w3Side)
+            )
+        )
 
-        // সারি ৪: ১২৩ (১.৫), কমা (১) | স্পেস (৭) | দাড়ি (১), এন্টার (১.৫)
-        val toggle = key("১২৩", 1.5f) {
+        // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার
+        val toggle = key("১২৩", w4Big) {
             mode = if (mode == 2) 0 else 2
             refreshKeys()
         }
@@ -508,10 +534,10 @@ class MyKeyboardService : InputMethodService() {
             row(
                 listOf(
                     toggle,
-                    key(",", 1f) { type(",") },
-                    key("প্রভাত", 7f) { type(" ") },
-                    key("।", 1f) { type("।") },
-                    iconKey(3, 1.5f) { enter() }
+                    key(",", w4Small) { type(",") },
+                    key("প্রভাত", w4Space) { type(" ") },
+                    key("।", w4Small) { type("।") },
+                    iconKey(3, w4Big) { enter() }
                 )
             )
         )
