@@ -26,8 +26,8 @@ class MyKeyboardService : InputMethodService() {
     private val symbols = listOf(
         "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "-", "/",
         "@", "#", "৳", "%", "&", "*", "(", ")", "\"",
-        "!", "?", ":", ";", "'", "+", "=", "_"
-    ).let { it + "~" }
+        "!", "?", ":", ";", "'", "+", "=", "_", "~"
+    )
 
     // mode: 0 = ছোট, 1 = শিফট, 2 = সংখ্যা/চিহ্ন
     private var mode = 0
@@ -109,6 +109,18 @@ class MyKeyboardService : InputMethodService() {
         else -> lower
     }
 
+    private fun letterRow(range: IntRange): List<Button> {
+        return range.map { i ->
+            key(lower[i]) {
+                type(currentList()[i])
+                if (mode == 1) {
+                    mode = 0
+                    refreshKeys()
+                }
+            }.also { letterKeys.add(it) }
+        }
+    }
+
     override fun onCreateInputView(): View {
         letterKeys.clear()
         mode = 0
@@ -118,20 +130,20 @@ class MyKeyboardService : InputMethodService() {
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
 
-        val ranges = listOf(0 until 12, 12 until 21, 21 until 30)
-        for (range in ranges) {
-            val keys = range.map { i ->
-                key(lower[i]) {
-                    type(currentList()[i])
-                    if (mode == 1) {
-                        mode = 0
-                        refreshKeys()
-                    }
-                }.also { letterKeys.add(it) }
-            }
-            root.addView(row(keys))
-        }
+        // সারি ১ ও ২
+        root.addView(row(letterRow(0 until 12)))
+        root.addView(row(letterRow(12 until 21)))
 
+        // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
+        val shift = key("⇧", 1.5f) {
+            if (mode != 2) {
+                mode = if (mode == 1) 0 else 1
+                refreshKeys()
+            }
+        }
+        root.addView(row(listOf(shift) + letterRow(21 until 30) + listOf(deleteKey())))
+
+        // সারি ৪: ১২৩, কমা | স্পেস | দাড়ি, এন্টার
         val toggle = key("১২৩", 1.5f) {
             mode = if (mode == 2) 0 else 2
             refreshKeys()
@@ -142,15 +154,8 @@ class MyKeyboardService : InputMethodService() {
             row(
                 listOf(
                     toggle,
-                    key("⇧", 1.5f) {
-                        if (mode != 2) {
-                            mode = if (mode == 1) 0 else 1
-                            refreshKeys()
-                        }
-                    },
-                    deleteKey(),
                     key(",", 1f) { type(",") },
-                    key("প্রভাত", 4f) { type(" ") },
+                    key("প্রভাত", 6f) { type(" ") },
                     key("।", 1f) { type("।") },
                     key("↵", 1.5f) { enter() }
                 )
