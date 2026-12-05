@@ -1,7 +1,10 @@
 package com.example.mykeyboard
 
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -23,6 +26,14 @@ class MyKeyboardService : InputMethodService() {
     private val letterKeys = ArrayList<Button>()
     private var isUpper = false
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val deleteRunnable = object : Runnable {
+        override fun run() {
+            deleteOne()
+            handler.postDelayed(this, 60)
+        }
+    }
+
     private fun dp(v: Int) = (resources.displayMetrics.density * v).toInt()
 
     private fun key(label: String, weight: Float = 1f, onTap: () -> Unit): Button {
@@ -35,6 +46,26 @@ class MyKeyboardService : InputMethodService() {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             setOnClickListener { onTap() }
+        }
+    }
+
+    private fun deleteKey(): Button {
+        return key("⌫", 1.5f) {}.apply {
+            setOnClickListener(null)
+            setOnTouchListener { v, e ->
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        deleteOne()
+                        handler.postDelayed(deleteRunnable, 400)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        handler.removeCallbacks(deleteRunnable)
+                    }
+                }
+                true
+            }
         }
     }
 
@@ -75,13 +106,20 @@ class MyKeyboardService : InputMethodService() {
                         isUpper = !isUpper
                         refreshKeys()
                     },
-                    key("⌫", 1.5f) { currentInputConnection?.deleteSurroundingText(1, 0) },
-                    key("প্রভাত", 4f) { type(" ") },
+                    deleteKey(),
+                    key(",", 1f) { type(",") },
+                    key("প্রভাত", 3.5f) { type(" ") },
+                    key("।", 1f) { type("।") },
                     key("↵", 1.5f) { enter() }
                 )
             )
         )
         return root
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        handler.removeCallbacks(deleteRunnable)
+        super.onFinishInputView(finishingInput)
     }
 
     private fun refreshKeys() {
@@ -91,6 +129,16 @@ class MyKeyboardService : InputMethodService() {
 
     private fun type(s: String) {
         currentInputConnection?.commitText(s, 1)
+    }
+
+    private fun deleteOne() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)
+        if (sel != null && sel.isNotEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
     }
 
     private fun enter() {
