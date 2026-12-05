@@ -242,18 +242,24 @@ class MyKeyboardService : InputMethodService() {
             val container = keyContainers[i]
 
             container.setOnClickListener {
-                if (i < mainTexts.size && container.visibility == View.VISIBLE) {
-                    val charToCommit = mainTexts[i].text.toString()
-                    if (charToCommit.isNotEmpty()) {
-                        currentInputConnection?.commitText(charToCommit, 1)
-                        if (isUpperCase) {
-                            isUpperCase = false
-                            refreshKeys()
-                        }
-                        safeUpdateSuggestions()
-                    }
-                }
+    if (i < mainTexts.size && container.visibility == View.VISIBLE) {
+        val charToCommit = mainTexts[i].text.toString()
+
+        if (charToCommit.isNotEmpty()) {
+            currentInputConnection?.commitText(charToCommit, 1)
+
+            if (isUpperCase) {
+                isUpperCase = false
+                refreshKeys()
             }
+
+            // পরীক্ষার জন্য শুধু ু চাপলে সাজেশন আপডেট হবে না
+            if (charToCommit != "ু") {
+                safeUpdateSuggestions()
+            }
+        }
+    }
+}
 
             container.setOnLongClickListener {
                 if (i < subTexts.size && container.visibility == View.VISIBLE) {
