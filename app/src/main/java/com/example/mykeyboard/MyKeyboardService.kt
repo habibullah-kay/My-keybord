@@ -246,17 +246,32 @@ class MyKeyboardService : InputMethodService() {
         val charToCommit = mainTexts[i].text.toString()
 
         if (charToCommit.isNotEmpty()) {
-            currentInputConnection?.commitText(charToCommit, 1)
+            val ic = currentInputConnection
+
+            if (charToCommit == "ু") {
+                val previous = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+
+                if (previous.isNotEmpty() &&
+                    previous.last().code in 0x0980..0x09FF &&
+                    !previous.last().isWhitespace()
+                ) {
+                    ic?.beginBatchEdit()
+                    ic?.deleteSurroundingText(1, 0)
+                    ic?.commitText(previous + charToCommit, 1)
+                    ic?.endBatchEdit()
+                } else {
+                    ic?.commitText(charToCommit, 1)
+                }
+            } else {
+                ic?.commitText(charToCommit, 1)
+            }
 
             if (isUpperCase) {
                 isUpperCase = false
                 refreshKeys()
             }
 
-            // পরীক্ষার জন্য শুধু ু চাপলে সাজেশন আপডেট হবে না
-            if (charToCommit != "ু") {
-                safeUpdateSuggestions()
-            }
+            safeUpdateSuggestions()
         }
     }
 }
