@@ -27,11 +27,19 @@ class MyKeyboardService : InputMethodService() {
     private var isUpper = false
 
     private val handler = Handler(Looper.getMainLooper())
+    private var deleting = false
+
     private val deleteRunnable = object : Runnable {
         override fun run() {
+            if (!deleting) return
             deleteOne()
             handler.postDelayed(this, 60)
         }
+    }
+
+    private fun stopDelete() {
+        deleting = false
+        handler.removeCallbacks(deleteRunnable)
     }
 
     private fun dp(v: Int) = (resources.displayMetrics.density * v).toInt()
@@ -53,15 +61,25 @@ class MyKeyboardService : InputMethodService() {
         return key("⌫", 1.5f) {}.apply {
             setOnClickListener(null)
             setOnTouchListener { v, e ->
-                when (e.action) {
+                when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
                         v.isPressed = true
                         deleteOne()
+                        deleting = true
                         handler.postDelayed(deleteRunnable, 400)
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL,
+                    MotionEvent.ACTION_OUTSIDE -> {
                         v.isPressed = false
-                        handler.removeCallbacks(deleteRunnable)
+                        stopDelete()
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height) {
+                            v.isPressed = false
+                            stopDelete()
+                        }
                     }
                 }
                 true
@@ -118,7 +136,7 @@ class MyKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        handler.removeCallbacks(deleteRunnable)
+        stopDelete()
         super.onFinishInputView(finishingInput)
     }
 
