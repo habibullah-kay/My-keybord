@@ -21,6 +21,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MyKeyboardService : InputMethodService() {
 
@@ -34,6 +35,7 @@ class MyKeyboardService : InputMethodService() {
     private var mainTexts: List<TextView> = emptyList()
     private var subTexts: List<TextView> = emptyList()
     private var spaceButton: Button? = null
+    private var lastWasSpaceButton = false
     private var dariButton: Button? = null
     private var symButton: Button? = null
     private var suggestionContainer: LinearLayout? = null
@@ -82,7 +84,7 @@ class MyKeyboardService : InputMethodService() {
 
     // প্রভাত কিবোর্ডের ধারাবাহিকতা
     private val probhatLower = listOf(
-        "দ", "ি", "ূ", "র", "ট", "এ", "ী", "ু", "ও", "প", "ে", "ো",
+        "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
         "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
         "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
     )
@@ -269,7 +271,32 @@ class MyKeyboardService : InputMethodService() {
                     val charToCommit = mainTexts[i].text.toString()
 
                     if (charToCommit.isNotEmpty()) {
+                        if (!lastWasSpaceButton) {
+                            try {
+                                val before = currentInputConnection
+                                    ?.getTextBeforeCursor(2, 0)?.toString() ?: ""
+                                if (before.length == 2 && before[1] == ' ' &&
+                                    (before[0] == 'ু' || before[0] == 'ূ')
+                                ) {
+                                    currentInputConnection?.deleteSurroundingText(1, 0)
+                                }
+                            } catch (_: Exception) {
+                            }
+                        }
+                        lastWasSpaceButton = false
+
                         currentInputConnection?.commitText(charToCommit, 1)
+
+                        // DEBUG: কমিটের ২০০ms পরে কার্সরের আগের অক্ষরগুলোর কোড দেখাবে
+                        deleteHandler.postDelayed({
+                            val t = currentInputConnection
+                                ?.getTextBeforeCursor(6, 0)?.toString() ?: "null"
+                            Toast.makeText(
+                                this@MyKeyboardService,
+                                t.map { it.code.toString(16) }.joinToString(" "),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }, 200)
 
                         if (charToCommit == "ু" || charToCommit == "ূ") {
                             removeStraySpace()
@@ -345,6 +372,7 @@ class MyKeyboardService : InputMethodService() {
 
         spaceButton?.setOnClickListener {
             recordCurrentWordBeforeBoundary(endSentence = false)
+            lastWasSpaceButton = true
             currentInputConnection?.commitText(" ", 1)
             safeUpdateSuggestions()
         }
