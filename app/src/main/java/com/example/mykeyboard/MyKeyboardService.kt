@@ -47,6 +47,9 @@ class MyKeyboardService : InputMethodService() {
     // হালকা লেখার রং
     private val hintColor = 0xFF9CA3AF.toInt()
 
+    // কী-র উচ্চতা
+    private val keyH get() = dp(48)
+
     // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
     private fun extraFor(i: Int): String? = when (i) {
         5 -> "ঞ"
@@ -166,6 +169,7 @@ class MyKeyboardService : InputMethodService() {
     private var longOpts: List<String> = emptyList()
     private var selIndex = 0
     private var downRawX = 0f
+    private var longKeyW = 0
 
     private val deleteRunnable = object : Runnable {
         override fun run() {
@@ -203,7 +207,7 @@ class MyKeyboardService : InputMethodService() {
             setTextColor(0xFF111827.toInt())
             background = keyBackground(0xFFD1D5DB.toInt())
             setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), weight).apply {
+            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             setOnClickListener { onTap() }
@@ -217,10 +221,19 @@ class MyKeyboardService : InputMethodService() {
             background = keyBackground(0xFFD1D5DB.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), weight).apply {
+            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             setOnClickListener { onTap() }
+        }
+    }
+
+    // খালি জায়গা (মাঝের সারির দুপাশে)
+    private fun spacer(weight: Float): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
         }
     }
 
@@ -230,18 +243,17 @@ class MyKeyboardService : InputMethodService() {
         else -> lower
     }
 
-    // ---------- লং প্রেসের ভাসমান বক্স ----------
+    // ---------- লং প্রেসের ভাসমান বক্স (কী-র সমান মাপ) ----------
 
     private fun showPopup(anchor: View, opts: List<String>) {
         hidePopup()
         popupCells.clear()
-        val cellW = dp(60)
-        val h = dp(64)
+        val cellW = anchor.width
+        val h = anchor.height
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
             background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dp(6).toFloat()
                 setColor(0xFFFFFFFF.toInt())
                 setStroke(dp(1), 0xFFB0B7C3.toInt())
             }
@@ -249,18 +261,15 @@ class MyKeyboardService : InputMethodService() {
         opts.forEach { o ->
             val tv = TextView(this).apply {
                 text = o
-                textSize = 26f
+                textSize = 18f
                 gravity = Gravity.CENTER
                 setTextColor(0xFF111827.toInt())
-                layoutParams = LinearLayout.LayoutParams(
-                    cellW,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
+                layoutParams = LinearLayout.LayoutParams(cellW, h)
             }
             popupCells.add(tv)
             box.addView(tv)
         }
-        val total = cellW * opts.size + dp(4)
+        val total = cellW * opts.size
         val pw = PopupWindow(box, total, h)
         pw.isClippingEnabled = false
         pw.isTouchable = false
@@ -269,10 +278,10 @@ class MyKeyboardService : InputMethodService() {
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
         val screenW = resources.displayMetrics.widthPixels
-        var left = loc[0] + anchor.width / 2 - cellW / 2
-        left = left.coerceAtMost(screenW - total - dp(4)).coerceAtLeast(dp(4))
+        var left = loc[0]
+        left = left.coerceAtMost(screenW - total - dp(2)).coerceAtLeast(dp(2))
         val xoff = left - loc[0]
-        val yoff = -(anchor.height + h + dp(6))
+        val yoff = -(anchor.height + h + dp(4))
         try {
             pw.showAsDropDown(anchor, xoff, yoff)
             popup = pw
@@ -285,7 +294,7 @@ class MyKeyboardService : InputMethodService() {
         popupCells.forEachIndexed { idx, tv ->
             tv.background = if (idx == sel) {
                 GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
+                    cornerRadius = dp(6).toFloat()
                     setColor(0xFFDBEAFE.toInt())
                 }
             } else {
@@ -316,6 +325,7 @@ class MyKeyboardService : InputMethodService() {
                 touchCancelled = false
                 longShown = false
                 downRawX = e.rawX
+                longKeyW = v.width
                 cancelLong()
                 val opts = longOptions(i)
                 if (opts.isNotEmpty()) {
@@ -333,7 +343,8 @@ class MyKeyboardService : InputMethodService() {
             MotionEvent.ACTION_MOVE -> {
                 if (longShown) {
                     val dx = e.rawX - downRawX
-                    var sel = if (dx <= 0f) 0 else (dx / dp(32)).toInt()
+                    val step = (longKeyW * 0.6f).coerceAtLeast(dp(16).toFloat())
+                    var sel = if (dx <= 0f) 0 else (dx / step).toInt()
                     sel = sel.coerceAtMost(longOpts.size - 1)
                     if (sel != selIndex) {
                         selIndex = sel
@@ -390,7 +401,7 @@ class MyKeyboardService : InputMethodService() {
         return FrameLayout(this).apply {
             background = keyBackground(0xFFFFFFFF.toInt())
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, keyH, 1f).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             addView(
@@ -461,10 +472,19 @@ class MyKeyboardService : InputMethodService() {
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
 
+        // সারি ১: ১২টা কী (মোট ১২ ভাগ)
         root.addView(row((0 until 12).map { letterKey(it) }))
-        root.addView(row((12 until 21).map { letterKey(it) }))
 
-        // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
+        // সারি ২: ৯টা কী, দুপাশে ১.৫ ভাগ করে ফাঁকা
+        root.addView(
+            row(
+                listOf(spacer(1.5f)) +
+                    (12 until 21).map { letterKey(it) } +
+                    listOf(spacer(1.5f))
+            )
+        )
+
+        // সারি ৩: বামে শিফট (১.৫), ৯টা কী, ডানে ব্যাকস্পেস (১.৫)
         val shift = iconKey(0, 1.5f) {
             if (mode != 2) {
                 mode = if (mode == 1) 0 else 1
@@ -474,7 +494,7 @@ class MyKeyboardService : InputMethodService() {
         shiftKey = shift
         root.addView(row(listOf<View>(shift) + (21 until 30).map { letterKey(it) } + deleteKey()))
 
-        // সারি ৪: ১২৩, কমা | স্পেস | দাড়ি, এন্টার
+        // সারি ৪: ১২৩ (১.৫), কমা (১) | স্পেস (৭) | দাড়ি (১), এন্টার (১.৫)
         val toggle = key("১২৩", 1.5f) {
             mode = if (mode == 2) 0 else 2
             refreshKeys()
@@ -486,7 +506,7 @@ class MyKeyboardService : InputMethodService() {
                 listOf(
                     toggle,
                     key(",", 1f) { type(",") },
-                    key("প্রভাত", 6f) { type(" ") },
+                    key("প্রভাত", 7f) { type(" ") },
                     key("।", 1f) { type("।") },
                     iconKey(3, 1.5f) { enter() }
                 )
