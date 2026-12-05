@@ -241,60 +241,51 @@ class MyKeyboardService : InputMethodService() {
         for (i in keyContainers.indices) {
             val container = keyContainers[i]
 
-            container.setOnClickListener {
-    if (i < mainTexts.size && container.visibility == View.VISIBLE) {
-        val charToCommit = mainTexts[i].text.toString()
+            for (i in keyContainers.indices) {
+    val container = keyContainers[i]
 
-        if (charToCommit.isNotEmpty()) {
-            val ic = currentInputConnection
+    container.setOnClickListener {
+        if (i < mainTexts.size && container.visibility == View.VISIBLE) {
+            val charToCommit = mainTexts[i].text.toString()
 
-            if (charToCommit == "ু") {
-                val previous = ic?.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+            if (charToCommit.isNotEmpty()) {
+                // সব অক্ষর সরাসরি ইনপুট হবে
+                // কোনো বিশেষ delete বা পুনরায় commit করা হবে না
+                currentInputConnection?.commitText(charToCommit, 1)
 
-                if (previous.isNotEmpty() &&
-                    previous.last().code in 0x0980..0x09FF &&
-                    !previous.last().isWhitespace()
-                ) {
-                    ic?.beginBatchEdit()
-                    ic?.deleteSurroundingText(1, 0)
-                    ic?.commitText(previous + charToCommit, 1)
-                    ic?.endBatchEdit()
-                } else {
-                    ic?.commitText(charToCommit, 1)
+                if (isUpperCase) {
+                    isUpperCase = false
+                    refreshKeys()
                 }
-            } else {
-                ic?.commitText(charToCommit, 1)
-            }
 
-            if (isUpperCase) {
-                isUpperCase = false
-                refreshKeys()
+                safeUpdateSuggestions()
             }
-
-            safeUpdateSuggestions()
         }
     }
-}
 
-            container.setOnLongClickListener {
-                if (i < subTexts.size && container.visibility == View.VISIBLE) {
-                    val shiftChar = subTexts[i].text.toString()
-                    if (shiftChar.isNotEmpty()) {
-                        try {
-                            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        } catch (_: Exception) {
-                        }
-                        currentInputConnection?.commitText(shiftChar, 1)
-                        if (isUpperCase) {
-                            isUpperCase = false
-                            refreshKeys()
-                        }
-                        safeUpdateSuggestions()
-                    }
+    container.setOnLongClickListener {
+        if (i < subTexts.size && container.visibility == View.VISIBLE) {
+            val shiftChar = subTexts[i].text.toString()
+
+            if (shiftChar.isNotEmpty()) {
+                try {
+                    it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                } catch (_: Exception) {
                 }
-                true
+
+                currentInputConnection?.commitText(shiftChar, 1)
+
+                if (isUpperCase) {
+                    isUpperCase = false
+                    refreshKeys()
+                }
+
+                safeUpdateSuggestions()
             }
         }
+        true
+    }
+}
 
         view.findViewById<Button>(R.id.k_shift)?.setOnClickListener {
             isUpperCase = !isUpperCase
