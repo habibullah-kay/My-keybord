@@ -1,13 +1,19 @@
 package com.example.mykeyboard
 
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
 
@@ -17,6 +23,7 @@ class MyKeyboardService : InputMethodService() {
         "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
     )
 
+    // লং প্রেসে যে অক্ষর আসবে
     private val upper = listOf(
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
@@ -29,10 +36,10 @@ class MyKeyboardService : InputMethodService() {
         "!", "?", ":", ";", "'", "+", "=", "_", "~"
     )
 
-    // mode: 0 = ছোট, 1 = শিফট, 2 = সংখ্যা/চিহ্ন
-    private var mode = 0
+    private class LetterKey(val main: TextView, val hint: TextView)
 
-    private val letterKeys = ArrayList<Button>()
+    private var symbolMode = false
+    private val letterKeys = ArrayList<LetterKey>()
     private var modeKey: Button? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -66,6 +73,66 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    private fun keyBackground(): StateListDrawable {
+        fun shape(color: Int) = GradientDrawable().apply {
+            cornerRadius = dp(6).toFloat()
+            setColor(color)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
+            addState(intArrayOf(), shape(0xFFFFFFFF.toInt()))
+        }
+    }
+
+    private fun letterKey(i: Int): FrameLayout {
+        val main = TextView(this).apply {
+            text = lower[i]
+            textSize = 18f
+            setTextColor(0xFF111827.toInt())
+            gravity = Gravity.CENTER
+        }
+        val hint = TextView(this).apply {
+            text = if (upper[i] == lower[i]) "" else upper[i]
+            textSize = 10f
+            setTextColor(0xFF9CA3AF.toInt())
+        }
+        letterKeys.add(LetterKey(main, hint))
+
+        return FrameLayout(this).apply {
+            background = keyBackground()
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
+            addView(
+                main,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                hint,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END
+                ).apply { setMargins(0, dp(2), dp(4), 0) }
+            )
+            setOnClickListener {
+                type(if (symbolMode) symbols[i] else lower[i])
+            }
+            setOnLongClickListener {
+                if (!symbolMode) {
+                    type(upper[i])
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
     private fun deleteKey(): Button {
         return key("⌫", 1.5f) {}.apply {
             setOnClickListener(null)
@@ -96,56 +163,28 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun row(keys: List<Button>): LinearLayout {
+    private fun row(keys: List<View>): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             keys.forEach { addView(it) }
         }
     }
 
-    private fun currentList(): List<String> = when (mode) {
-        1 -> upper
-        2 -> symbols
-        else -> lower
-    }
-
-    private fun letterRow(range: IntRange): List<Button> {
-        return range.map { i ->
-            key(lower[i]) {
-                type(currentList()[i])
-                if (mode == 1) {
-                    mode = 0
-                    refreshKeys()
-                }
-            }.also { letterKeys.add(it) }
-        }
-    }
-
     override fun onCreateInputView(): View {
         letterKeys.clear()
-        mode = 0
+        symbolMode = false
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
 
-        // সারি ১ ও ২
-        root.addView(row(letterRow(0 until 12)))
-        root.addView(row(letterRow(12 until 21)))
+        root.addView(row((0 until 12).map { letterKey(it) }))
+        root.addView(row((12 until 21).map { letterKey(it) }))
+        root.addView(row((21 until 30).map { letterKey(it) } + deleteKey()))
 
-        // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
-        val shift = key("⇧", 1.5f) {
-            if (mode != 2) {
-                mode = if (mode == 1) 0 else 1
-                refreshKeys()
-            }
-        }
-        root.addView(row(listOf(shift) + letterRow(21 until 30) + listOf(deleteKey())))
-
-        // সারি ৪: ১২৩, কমা | স্পেস | দাড়ি, এন্টার
         val toggle = key("১২৩", 1.5f) {
-            mode = if (mode == 2) 0 else 2
+            symbolMode = !symbolMode
             refreshKeys()
         }
         modeKey = toggle
@@ -170,9 +209,16 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun refreshKeys() {
-        val list = currentList()
-        letterKeys.forEachIndexed { i, b -> b.text = list[i] }
-        modeKey?.text = if (mode == 2) "অআ" else "১২৩"
+        letterKeys.forEachIndexed { i, k ->
+            if (symbolMode) {
+                k.main.text = symbols[i]
+                k.hint.text = ""
+            } else {
+                k.main.text = lower[i]
+                k.hint.text = if (upper[i] == lower[i]) "" else upper[i]
+            }
+        }
+        modeKey?.text = if (symbolMode) "অআ" else "১২৩"
     }
 
     private fun type(s: String) {
