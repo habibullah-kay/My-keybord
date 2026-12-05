@@ -44,6 +44,24 @@ class MyKeyboardService : InputMethodService() {
         "!", "?", ":", ";", "'", "+", "=", "_", "~"
     )
 
+    // লং প্রেসের ঘরগুলো: (দেখানো লেখা, আসল অক্ষর)
+    private fun longOptions(i: Int): List<Pair<String, String>> {
+        val res = ArrayList<Pair<String, String>>()
+        if (upper[i] != lower[i]) res.add(upper[i] to upper[i])
+        when (i) {
+            5 -> res.add("ঞ" to "ঞ")
+            15 -> res.add("ৎ" to "ৎ")
+            21 -> res.add("য" to "য")
+        }
+        return res
+    }
+
+    // কী-র কোণে হালকা লেখা
+    private fun hintFor(i: Int): String {
+        if (mode != 0) return ""
+        return longOptions(i).joinToString(" ") { it.first }
+    }
+
     // কোডে আঁকা আইকন: 0 = শিফট, 1 = শিফট (ভরাট), 2 = ব্যাকস্পেস, 3 = এন্টার
     private class IconDrawable(private val kind: Int, private val color: Int) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -130,6 +148,10 @@ class MyKeyboardService : InputMethodService() {
     private var longShown = false
     private var touchCancelled = false
     private var popup: PopupWindow? = null
+    private val popupCells = ArrayList<TextView>()
+    private var longOpts: List<Pair<String, String>> = emptyList()
+    private var selIndex = 0
+    private var downRawX = 0f
 
     private val deleteRunnable = object : Runnable {
         override fun run() {
@@ -196,35 +218,65 @@ class MyKeyboardService : InputMethodService() {
 
     // ---------- লং প্রেসের ভাসমান বক্স ----------
 
-    private fun showPopup(anchor: View, label: String) {
+    private fun showPopup(anchor: View, opts: List<Pair<String, String>>) {
         hidePopup()
-        val tv = TextView(this).apply {
-            text = label
-            textSize = 26f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF111827.toInt())
+        popupCells.clear()
+        val cellW = dp(60)
+        val h = dp(64)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(0xFFFFFFFF.toInt())
                 setStroke(dp(1), 0xFFB0B7C3.toInt())
             }
         }
-        val w = dp(56)
-        val h = dp(64)
-        val pw = PopupWindow(tv, w, h)
+        opts.forEach { o ->
+            val tv = TextView(this).apply {
+                text = o.first
+                textSize = 26f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF111827.toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    cellW,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            popupCells.add(tv)
+            box.addView(tv)
+        }
+        val total = cellW * opts.size + dp(4)
+        val pw = PopupWindow(box, total, h)
         pw.isClippingEnabled = false
         pw.isTouchable = false
         pw.elevation = dp(6).toFloat()
 
         val loc = IntArray(2)
-        anchor.getLocationInWindow(loc)
-        val x = loc[0] + anchor.width / 2 - w / 2
-        val y = loc[1] - h - dp(6)
+        anchor.getLocationOnScreen(loc)
+        val screenW = resources.displayMetrics.widthPixels
+        var left = loc[0] + anchor.width / 2 - cellW / 2
+        left = left.coerceAtMost(screenW - total - dp(4)).coerceAtLeast(dp(4))
+        val xoff = left - loc[0]
+        val yoff = -(anchor.height + h + dp(6))
         try {
-            pw.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
+            pw.showAsDropDown(anchor, xoff, yoff)
             popup = pw
         } catch (_: Exception) {
             popup = null
+        }
+    }
+
+    private fun highlight(sel: Int) {
+        popupCells.forEachIndexed { idx, tv ->
+            tv.background = if (idx == sel) {
+                GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(0xFFDBEAFE.toInt())
+                }
+            } else {
+                null
+            }
         }
     }
 
@@ -234,6 +286,7 @@ class MyKeyboardService : InputMethodService() {
         } catch (_: Exception) {
         }
         popup = null
+        popupCells.clear()
     }
 
     private fun cancelLong() {
@@ -248,25 +301,36 @@ class MyKeyboardService : InputMethodService() {
                 v.isPressed = true
                 touchCancelled = false
                 longShown = false
+                downRawX = e.rawX
                 cancelLong()
-                if (mode != 2 && upper[i] != lower[i]) {
+                val opts = if (mode != 2) longOptions(i) else emptyList()
+                if (opts.isNotEmpty()) {
                     val r = Runnable {
                         longShown = true
-                        showPopup(v, upper[i])
+                        longOpts = opts
+                        selIndex = 0
+                        showPopup(v, opts)
+                        highlight(0)
                     }
                     longRunnable = r
                     handler.postDelayed(r, 350)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!touchCancelled &&
+                if (longShown) {
+                    val dx = e.rawX - downRawX
+                    var sel = if (dx <= 0f) 0 else (dx / dp(32)).toInt()
+                    sel = sel.coerceAtMost(longOpts.size - 1)
+                    if (sel != selIndex) {
+                        selIndex = sel
+                        highlight(sel)
+                    }
+                } else if (!touchCancelled &&
                     (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height)
                 ) {
                     touchCancelled = true
                     v.isPressed = false
                     cancelLong()
-                    hidePopup()
-                    longShown = false
                 }
             }
             MotionEvent.ACTION_UP -> {
@@ -275,7 +339,7 @@ class MyKeyboardService : InputMethodService() {
                 if (!touchCancelled) {
                     if (longShown) {
                         hidePopup()
-                        type(upper[i])
+                        type(longOpts[selIndex].second)
                     } else {
                         type(currentList()[i])
                     }
@@ -303,8 +367,8 @@ class MyKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
         }
         val hint = TextView(this).apply {
-            text = if (upper[i] == lower[i]) "" else upper[i]
-            textSize = 10f
+            text = hintFor(i)
+            textSize = 9f
             setTextColor(0xFF9CA3AF.toInt())
         }
         letterKeys.add(LetterKey(main, hint))
@@ -328,7 +392,7 @@ class MyKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END
-                ).apply { setMargins(0, dp(2), dp(4), 0) }
+                ).apply { setMargins(0, dp(2), dp(3), 0) }
             )
             setOnTouchListener { v, e ->
                 letterTouch(v, e, i)
@@ -428,17 +492,47 @@ class MyKeyboardService : InputMethodService() {
         val list = currentList()
         letterKeys.forEachIndexed { i, k ->
             k.main.text = list[i]
-            k.hint.text = when {
-                mode == 0 && upper[i] != lower[i] -> upper[i]
-                else -> ""
-            }
+            k.hint.text = hintFor(i)
         }
         modeKey?.text = if (mode == 2) "অআ" else "১২৩"
         shiftKey?.setImageDrawable(IconDrawable(if (mode == 1) 1 else 0, iconColor))
     }
 
+    // ---------- র‍্য (র + ZWJ + য-ফলা) অটো নিয়ম ----------
+
+    private fun isBengaliChar(c: Char): Boolean =
+        c in '\u0980'..'\u09FF' || c == '\u200D' || c == '\u200C'
+
+    // কার্সরের ঠিক আগে শব্দের শুরুর "র" আছে কি না
+    private fun endsWithWordStartRo(): Boolean {
+        val before = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() ?: return false
+        if (before.isEmpty() || before.last() != 'র') return false
+        return before.length == 1 || !isBengaliChar(before[before.length - 2])
+    }
+
+    // কার্সরের ঠিক আগে শব্দের শুরুর "র্" (র + হসন্ত) আছে কি না
+    private fun endsWithWordStartRoHasanta(): Boolean {
+        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: return false
+        if (before.length < 2 || before.last() != '্' || before[before.length - 2] != 'র') {
+            return false
+        }
+        return before.length == 2 || !isBengaliChar(before[before.length - 3])
+    }
+
     private fun type(s: String) {
-        currentInputConnection?.commitText(s, 1)
+        val ic = currentInputConnection ?: return
+        try {
+            if (s == "্য" && endsWithWordStartRo()) {
+                ic.commitText("্\u200Dয", 1)
+                return
+            }
+            if (s == "য" && endsWithWordStartRoHasanta()) {
+                ic.commitText("\u200Dয", 1)
+                return
+            }
+        } catch (_: Exception) {
+        }
+        ic.commitText(s, 1)
     }
 
     private fun deleteOne() {
