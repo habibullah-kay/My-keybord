@@ -23,8 +23,17 @@ class MyKeyboardService : InputMethodService() {
         "্য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
     )
 
+    private val symbols = listOf(
+        "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "-", "/",
+        "@", "#", "৳", "%", "&", "*", "(", ")", "\"",
+        "!", "?", ":", ";", "'", "+", "=", "_"
+    ).let { it + "~" }
+
+    // mode: 0 = ছোট, 1 = শিফট, 2 = সংখ্যা/চিহ্ন
+    private var mode = 0
+
     private val letterKeys = ArrayList<Button>()
-    private var isUpper = false
+    private var modeKey: Button? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
@@ -94,8 +103,15 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    private fun currentList(): List<String> = when (mode) {
+        1 -> upper
+        2 -> symbols
+        else -> lower
+    }
+
     override fun onCreateInputView(): View {
         letterKeys.clear()
+        mode = 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
@@ -106,10 +122,9 @@ class MyKeyboardService : InputMethodService() {
         for (range in ranges) {
             val keys = range.map { i ->
                 key(lower[i]) {
-                    val list = if (isUpper) upper else lower
-                    type(list[i])
-                    if (isUpper) {
-                        isUpper = false
+                    type(currentList()[i])
+                    if (mode == 1) {
+                        mode = 0
                         refreshKeys()
                     }
                 }.also { letterKeys.add(it) }
@@ -117,16 +132,25 @@ class MyKeyboardService : InputMethodService() {
             root.addView(row(keys))
         }
 
+        val toggle = key("১২৩", 1.5f) {
+            mode = if (mode == 2) 0 else 2
+            refreshKeys()
+        }
+        modeKey = toggle
+
         root.addView(
             row(
                 listOf(
+                    toggle,
                     key("⇧", 1.5f) {
-                        isUpper = !isUpper
-                        refreshKeys()
+                        if (mode != 2) {
+                            mode = if (mode == 1) 0 else 1
+                            refreshKeys()
+                        }
                     },
                     deleteKey(),
                     key(",", 1f) { type(",") },
-                    key("প্রভাত", 3.5f) { type(" ") },
+                    key("প্রভাত", 4f) { type(" ") },
                     key("।", 1f) { type("।") },
                     key("↵", 1.5f) { enter() }
                 )
@@ -141,8 +165,9 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun refreshKeys() {
-        val list = if (isUpper) upper else lower
+        val list = currentList()
         letterKeys.forEachIndexed { i, b -> b.text = list[i] }
+        modeKey?.text = if (mode == 2) "অআ" else "১২৩"
     }
 
     private fun type(s: String) {
