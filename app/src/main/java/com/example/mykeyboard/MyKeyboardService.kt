@@ -271,6 +271,11 @@ class MyKeyboardService : InputMethodService() {
                     if (charToCommit.isNotEmpty()) {
                         currentInputConnection?.commitText(charToCommit, 1)
 
+                        if (charToCommit == "ু" || charToCommit == "ূ") {
+                            removeStraySpace()
+                            deleteHandler.postDelayed({ removeStraySpace() }, 60)
+                        }
+
                         if (isUpperCase) {
                             isUpperCase = false
                             refreshKeys()
@@ -834,6 +839,16 @@ class MyKeyboardService : InputMethodService() {
         }
 
         dariButton?.text = if (isBangla) "।" else "."
+    }
+
+    private fun removeStraySpace() {
+        try {
+            val ic = currentInputConnection ?: return
+            if (ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
+                ic.deleteSurroundingText(1, 0)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun deleteOneChar() {
