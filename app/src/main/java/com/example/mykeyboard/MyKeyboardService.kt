@@ -23,7 +23,7 @@ class MyKeyboardService : InputMethodService() {
         "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
     )
 
-    // লং প্রেসে যে অক্ষর আসবে
+    // শিফট বা লং প্রেসে যে অক্ষর আসবে
     private val upper = listOf(
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
@@ -38,9 +38,11 @@ class MyKeyboardService : InputMethodService() {
 
     private class LetterKey(val main: TextView, val hint: TextView)
 
-    private var symbolMode = false
+    // mode: 0 = ছোট, 1 = শিফট, 2 = সংখ্যা/চিহ্ন
+    private var mode = 0
     private val letterKeys = ArrayList<LetterKey>()
     private var modeKey: Button? = null
+    private var shiftKey: Button? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
@@ -84,6 +86,12 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    private fun currentList(): List<String> = when (mode) {
+        1 -> upper
+        2 -> symbols
+        else -> lower
+    }
+
     private fun letterKey(i: Int): FrameLayout {
         val main = TextView(this).apply {
             text = lower[i]
@@ -120,11 +128,19 @@ class MyKeyboardService : InputMethodService() {
                 ).apply { setMargins(0, dp(2), dp(4), 0) }
             )
             setOnClickListener {
-                type(if (symbolMode) symbols[i] else lower[i])
+                type(currentList()[i])
+                if (mode == 1) {
+                    mode = 0
+                    refreshKeys()
+                }
             }
             setOnLongClickListener {
-                if (!symbolMode) {
+                if (mode != 2) {
                     type(upper[i])
+                    if (mode == 1) {
+                        mode = 0
+                        refreshKeys()
+                    }
                     true
                 } else {
                     false
@@ -172,7 +188,7 @@ class MyKeyboardService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         letterKeys.clear()
-        symbolMode = false
+        mode = 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
@@ -181,10 +197,20 @@ class MyKeyboardService : InputMethodService() {
 
         root.addView(row((0 until 12).map { letterKey(it) }))
         root.addView(row((12 until 21).map { letterKey(it) }))
-        root.addView(row((21 until 30).map { letterKey(it) } + deleteKey()))
 
+        // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
+        val shift = key("⇧", 1.5f) {
+            if (mode != 2) {
+                mode = if (mode == 1) 0 else 1
+                refreshKeys()
+            }
+        }
+        shiftKey = shift
+        root.addView(row(listOf<View>(shift) + (21 until 30).map { letterKey(it) } + deleteKey()))
+
+        // সারি ৪: ১২৩, কমা | স্পেস | দাড়ি, এন্টার
         val toggle = key("১২৩", 1.5f) {
-            symbolMode = !symbolMode
+            mode = if (mode == 2) 0 else 2
             refreshKeys()
         }
         modeKey = toggle
@@ -209,16 +235,16 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun refreshKeys() {
+        val list = currentList()
         letterKeys.forEachIndexed { i, k ->
-            if (symbolMode) {
-                k.main.text = symbols[i]
-                k.hint.text = ""
-            } else {
-                k.main.text = lower[i]
-                k.hint.text = if (upper[i] == lower[i]) "" else upper[i]
+            k.main.text = list[i]
+            k.hint.text = when {
+                mode == 0 && upper[i] != lower[i] -> upper[i]
+                else -> ""
             }
         }
-        modeKey?.text = if (symbolMode) "অআ" else "১২৩"
+        modeKey?.text = if (mode == 2) "অআ" else "১২৩"
+        shiftKey?.text = if (mode == 1) "⬆" else "⇧"
     }
 
     private fun type(s: String) {
