@@ -35,7 +35,7 @@ class MyKeyboardService : InputMethodService() {
     private val upper = listOf(
         "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
         "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
-        "্য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
+        "য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
     )
 
     private val symbols = listOf(
@@ -44,22 +44,36 @@ class MyKeyboardService : InputMethodService() {
         "!", "?", ":", ";", "'", "+", "=", "_", "~"
     )
 
-    // লং প্রেসের ঘরগুলো: (দেখানো লেখা, আসল অক্ষর)
-    private fun longOptions(i: Int): List<Pair<String, String>> {
-        val res = ArrayList<Pair<String, String>>()
-        if (upper[i] != lower[i]) res.add(upper[i] to upper[i])
-        when (i) {
-            5 -> res.add("ঞ" to "ঞ")
-            15 -> res.add("ৎ" to "ৎ")
-            21 -> res.add("য" to "য")
+    // হালকা লেখার রং
+    private val hintColor = 0xFF9CA3AF.toInt()
+
+    // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
+    private fun extraFor(i: Int): String? = when (i) {
+        5 -> "ঞ"
+        15 -> "ৎ"
+        21 -> "্য"
+        else -> null
+    }
+
+    // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী): মেইনে = শিফটের অক্ষর, তারপর অতিরিক্ত
+    // শিফট মোডে = শুধু অতিরিক্ত
+    private fun longOptions(i: Int): List<String> {
+        val res = ArrayList<String>()
+        when (mode) {
+            0 -> {
+                if (upper[i] != lower[i]) res.add(upper[i])
+                extraFor(i)?.let { res.add(it) }
+            }
+            1 -> extraFor(i)?.let { res.add(it) }
         }
         return res
     }
 
     // কী-র কোণে হালকা লেখা
-    private fun hintFor(i: Int): String {
-        if (mode != 0) return ""
-        return longOptions(i).joinToString(" ") { it.first }
+    private fun hintFor(i: Int): String = when (mode) {
+        0 -> if (upper[i] != lower[i]) upper[i] else ""
+        1 -> extraFor(i) ?: ""
+        else -> ""
     }
 
     // কোডে আঁকা আইকন: 0 = শিফট, 1 = শিফট (ভরাট), 2 = ব্যাকস্পেস, 3 = এন্টার
@@ -149,7 +163,7 @@ class MyKeyboardService : InputMethodService() {
     private var touchCancelled = false
     private var popup: PopupWindow? = null
     private val popupCells = ArrayList<TextView>()
-    private var longOpts: List<Pair<String, String>> = emptyList()
+    private var longOpts: List<String> = emptyList()
     private var selIndex = 0
     private var downRawX = 0f
 
@@ -218,7 +232,7 @@ class MyKeyboardService : InputMethodService() {
 
     // ---------- লং প্রেসের ভাসমান বক্স ----------
 
-    private fun showPopup(anchor: View, opts: List<Pair<String, String>>) {
+    private fun showPopup(anchor: View, opts: List<String>) {
         hidePopup()
         popupCells.clear()
         val cellW = dp(60)
@@ -234,7 +248,7 @@ class MyKeyboardService : InputMethodService() {
         }
         opts.forEach { o ->
             val tv = TextView(this).apply {
-                text = o.first
+                text = o
                 textSize = 26f
                 gravity = Gravity.CENTER
                 setTextColor(0xFF111827.toInt())
@@ -303,7 +317,7 @@ class MyKeyboardService : InputMethodService() {
                 longShown = false
                 downRawX = e.rawX
                 cancelLong()
-                val opts = if (mode != 2) longOptions(i) else emptyList()
+                val opts = longOptions(i)
                 if (opts.isNotEmpty()) {
                     val r = Runnable {
                         longShown = true
@@ -339,7 +353,7 @@ class MyKeyboardService : InputMethodService() {
                 if (!touchCancelled) {
                     if (longShown) {
                         hidePopup()
-                        type(longOpts[selIndex].second)
+                        type(longOpts[selIndex])
                     } else {
                         type(currentList()[i])
                     }
@@ -369,7 +383,7 @@ class MyKeyboardService : InputMethodService() {
         val hint = TextView(this).apply {
             text = hintFor(i)
             textSize = 9f
-            setTextColor(0xFF9CA3AF.toInt())
+            setTextColor(hintColor)
         }
         letterKeys.add(LetterKey(main, hint))
 
