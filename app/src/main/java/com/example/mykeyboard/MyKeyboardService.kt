@@ -8,11 +8,20 @@ import android.widget.LinearLayout
 
 class MyKeyboardService : InputMethodService() {
 
-    private val rows = listOf(
-        listOf("দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো"),
-        listOf("া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল"),
-        listOf("য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্")
+    private val lower = listOf(
+        "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
+        "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
+        "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
     )
+
+    private val upper = listOf(
+        "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
+        "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
+        "্য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
+    )
+
+    private val letterKeys = ArrayList<Button>()
+    private var isUpper = false
 
     private fun dp(v: Int) = (resources.displayMetrics.density * v).toInt()
 
@@ -29,7 +38,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun row(vararg keys: Button): LinearLayout {
+    private fun row(keys: List<Button>): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             keys.forEach { addView(it) }
@@ -37,24 +46,47 @@ class MyKeyboardService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        letterKeys.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
 
-        for (letters in rows) {
-            root.addView(row(*letters.map { c -> key(c) { type(c) } }.toTypedArray()))
+        val ranges = listOf(0 until 12, 12 until 21, 21 until 30)
+        for (range in ranges) {
+            val keys = range.map { i ->
+                key(lower[i]) {
+                    val list = if (isUpper) upper else lower
+                    type(list[i])
+                    if (isUpper) {
+                        isUpper = false
+                        refreshKeys()
+                    }
+                }.also { letterKeys.add(it) }
+            }
+            root.addView(row(keys))
         }
 
         root.addView(
             row(
-                key("⌫", 1.5f) { currentInputConnection?.deleteSurroundingText(1, 0) },
-                key("প্রভাত", 5f) { type(" ") },
-                key("↵", 1.5f) { enter() }
+                listOf(
+                    key("⇧", 1.5f) {
+                        isUpper = !isUpper
+                        refreshKeys()
+                    },
+                    key("⌫", 1.5f) { currentInputConnection?.deleteSurroundingText(1, 0) },
+                    key("প্রভাত", 4f) { type(" ") },
+                    key("↵", 1.5f) { enter() }
+                )
             )
         )
         return root
+    }
+
+    private fun refreshKeys() {
+        val list = if (isUpper) upper else lower
+        letterKeys.forEachIndexed { i, b -> b.text = list[i] }
     }
 
     private fun type(s: String) {
