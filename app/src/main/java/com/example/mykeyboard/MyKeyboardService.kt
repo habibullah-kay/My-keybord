@@ -50,6 +50,11 @@ class MyKeyboardService : InputMethodService() {
     // কী-র উচ্চতা
     private val keyH get() = dp(48)
 
+    // মাঝের সারির কী-র ভাগ ও দুপাশের ফাঁকা (মোট ১২ ভাগ)
+    // প্রান্তের কী-র মাঝ = শিফট/ব্যাকস্পেস কী-র মাঝ (০.৭৫ ভাগ)
+    private val midKeyW = 1.31f
+    private val midSpacer = 0.105f
+
     // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
     private fun extraFor(i: Int): String? = when (i) {
         5 -> "ঞ"
@@ -231,9 +236,7 @@ class MyKeyboardService : InputMethodService() {
     // খালি জায়গা (মাঝের সারির দুপাশে)
     private fun spacer(weight: Float): View {
         return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
+            layoutParams = LinearLayout.LayoutParams(0, keyH, weight)
         }
     }
 
@@ -384,7 +387,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun letterKey(i: Int): FrameLayout {
+    private fun letterKey(i: Int, weight: Float = 1f): FrameLayout {
         val main = TextView(this).apply {
             text = lower[i]
             textSize = 18f
@@ -401,7 +404,7 @@ class MyKeyboardService : InputMethodService() {
         return FrameLayout(this).apply {
             background = keyBackground(0xFFFFFFFF.toInt())
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, keyH, 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, keyH, weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             addView(
@@ -475,12 +478,12 @@ class MyKeyboardService : InputMethodService() {
         // সারি ১: ১২টা কী (মোট ১২ ভাগ)
         root.addView(row((0 until 12).map { letterKey(it) }))
 
-        // সারি ২: ৯টা কী, দুপাশে ১.৫ ভাগ করে ফাঁকা
+        // সারি ২: ৯টা কী, প্রান্তের কী-র মাঝ = শিফট/ব্যাকস্পেস কী-র মাঝ
         root.addView(
             row(
-                listOf(spacer(1.5f)) +
-                    (12 until 21).map { letterKey(it) } +
-                    listOf(spacer(1.5f))
+                listOf(spacer(midSpacer)) +
+                    (12 until 21).map { letterKey(it, midKeyW) } +
+                    listOf(spacer(midSpacer))
             )
         )
 
