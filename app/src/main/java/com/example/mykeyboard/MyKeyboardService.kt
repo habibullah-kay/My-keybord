@@ -1,3 +1,4 @@
+
 package com.example.mykeyboard
 
 import android.annotation.SuppressLint
@@ -107,35 +108,35 @@ class MyKeyboardService : InputMethodService() {
         "Z", "X", "C", "V", "B", "N", "M"
     )
 
-    // ইংরেজি লং-প্রেস (২৬টি ঘর — খালি অংশগুলো "")
+    // ইংরেজি লং-প্রেস
     private val englishLongPress = listOf(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
         "@", "#", "&", "*", "-", ":", "/", "(", ")",
         "", "", "", "", "'", "!", "?"
     )
 
-    // বাংলা সিম্বল মোড (স্বাভাবিক) — সংখ্যা বাংলায় (১-০) ও চিহ্ন — ৩০টি ঘর
+    // বাংলা সিম্বল মোড
     private val banglaSymbolLower = listOf(
         "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "৳", "%",
         "+", "-", "*", "/", "=", "(", ")", "[", "]",
         "!", "@", "#", "$", "&", "?", ":", ";"
     )
 
-    // বাংলা সিম্বল মোড (Shift ও Long-Press) — ৩০টি ঘর
+    // বাংলা সিম্বল মোড Shift ও Long-Press
     private val banglaSymbolUpper = listOf(
         "~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆", "£", "¢",
         "^", "_", "\\", "{", "}", "<", ">", "«", "»",
         "¡", "€", "¥", "§", "™", "¿", "\"", "'"
     )
 
-    // ইংরেজি সিম্বল মোড (স্বাভাবিক) — সংখ্যা ইংরেজিতে (1-0) ও চিহ্ন — ৩০টি ঘর
+    // ইংরেজি সিম্বল মোড
     private val englishSymbolLower = listOf(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
         "@", "#", "&", "*", "-", ":", "/", "(", ")",
         "", "", "", "", "'", "!", "?", "", "", "", ""
     )
 
-    // ইংরেজি সিম্বল মোড (Shift ও Long-Press) — ৩০টি ঘর
+    // ইংরেজি সিম্বল মোড Shift ও Long-Press
     private val englishSymbolUpper = listOf(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
         "@", "#", "&", "*", "-", ":", "/", "(", ")",
@@ -144,17 +145,22 @@ class MyKeyboardService : InputMethodService() {
 
     private fun isSensitiveEditor(info: EditorInfo?): Boolean {
         if (info == null) return false
+
         val inputType = info.inputType
         val variation = inputType and InputType.TYPE_MASK_VARIATION
         val cls = inputType and InputType.TYPE_MASK_CLASS
 
-        val isPasswordVariation = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+        val isPasswordVariation =
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
 
-        val noSuggestions = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        val isPinOrNumberPassword = cls == InputType.TYPE_CLASS_NUMBER &&
+        val noSuggestions =
+            (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+
+        val isPinOrNumberPassword =
+            cls == InputType.TYPE_CLASS_NUMBER &&
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
 
         return isPasswordVariation || isPinOrNumberPassword || noSuggestions
@@ -162,8 +168,14 @@ class MyKeyboardService : InputMethodService() {
 
     private fun pasteFromClipboard() {
         try {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-            val clipText = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+            val clipboard =
+                getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+
+            val clipText = clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+
             if (!clipText.isNullOrEmpty()) {
                 currentInputConnection?.commitText(clipText, 1)
                 safeUpdateSuggestions()
@@ -174,9 +186,18 @@ class MyKeyboardService : InputMethodService() {
 
     private fun getBackspaceHoldDelay(): Long {
         return try {
-            val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
-            val saved = prefs.getInt(MainActivity.KEY_BACKSPACE_DELAY, MainActivity.DEFAULT_DELAY)
-            saved.coerceIn(MainActivity.MIN_DELAY, MainActivity.MIN_DELAY + 650).toLong()
+            val prefs = getSharedPreferences(
+                MainActivity.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val saved = prefs.getInt(
+                MainActivity.KEY_BACKSPACE_DELAY,
+                MainActivity.DEFAULT_DELAY
+            )
+            saved.coerceIn(
+                MainActivity.MIN_DELAY,
+                MainActivity.MIN_DELAY + 650
+            ).toLong()
         } catch (_: Exception) {
             MainActivity.DEFAULT_DELAY.toLong()
         }
@@ -223,6 +244,7 @@ class MyKeyboardService : InputMethodService() {
             val itemView = view.findViewById<View>(id)
             val tvM = itemView?.findViewById<TextView>(R.id.tvMain)
             val tvS = itemView?.findViewById<TextView>(R.id.tvSub)
+
             if (itemView != null && tvM != null && tvS != null) {
                 containers.add(itemView)
                 mains.add(tvM)
@@ -238,54 +260,50 @@ class MyKeyboardService : InputMethodService() {
         dariButton = view.findViewById(R.id.k_dari)
         symButton = view.findViewById(R.id.k_sym)
 
+        // সাধারণ কী-ইনপুট: সব অক্ষর সরাসরি ইনপুট হবে
         for (i in keyContainers.indices) {
             val container = keyContainers[i]
 
-            for (i in keyContainers.indices) {
-    val container = keyContainers[i]
+            container.setOnClickListener {
+                if (i < mainTexts.size && container.visibility == View.VISIBLE) {
+                    val charToCommit = mainTexts[i].text.toString()
 
-    container.setOnClickListener {
-        if (i < mainTexts.size && container.visibility == View.VISIBLE) {
-            val charToCommit = mainTexts[i].text.toString()
+                    if (charToCommit.isNotEmpty()) {
+                        currentInputConnection?.commitText(charToCommit, 1)
 
-            if (charToCommit.isNotEmpty()) {
-                // সব অক্ষর সরাসরি ইনপুট হবে
-                // কোনো বিশেষ delete বা পুনরায় commit করা হবে না
-                currentInputConnection?.commitText(charToCommit, 1)
+                        if (isUpperCase) {
+                            isUpperCase = false
+                            refreshKeys()
+                        }
 
-                if (isUpperCase) {
-                    isUpperCase = false
-                    refreshKeys()
+                        safeUpdateSuggestions()
+                    }
                 }
+            }
 
-                safeUpdateSuggestions()
+            container.setOnLongClickListener {
+                if (i < subTexts.size && container.visibility == View.VISIBLE) {
+                    val shiftChar = subTexts[i].text.toString()
+
+                    if (shiftChar.isNotEmpty()) {
+                        try {
+                            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        } catch (_: Exception) {
+                        }
+
+                        currentInputConnection?.commitText(shiftChar, 1)
+
+                        if (isUpperCase) {
+                            isUpperCase = false
+                            refreshKeys()
+                        }
+
+                        safeUpdateSuggestions()
+                    }
+                }
+                true
             }
         }
-    }
-
-    container.setOnLongClickListener {
-        if (i < subTexts.size && container.visibility == View.VISIBLE) {
-            val shiftChar = subTexts[i].text.toString()
-
-            if (shiftChar.isNotEmpty()) {
-                try {
-                    it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                } catch (_: Exception) {
-                }
-
-                currentInputConnection?.commitText(shiftChar, 1)
-
-                if (isUpperCase) {
-                    isUpperCase = false
-                    refreshKeys()
-                }
-
-                safeUpdateSuggestions()
-            }
-        }
-        true
-    }
-}
 
         view.findViewById<Button>(R.id.k_shift)?.setOnClickListener {
             isUpperCase = !isUpperCase
@@ -332,28 +350,37 @@ class MyKeyboardService : InputMethodService() {
                     v.isPressed = true
                     deleteOneChar()
                     safeUpdateSuggestions()
+
                     val holdDelay = getBackspaceHoldDelay()
                     deleteHandler.removeCallbacks(deleteRunnable)
                     deleteHandler.postDelayed(deleteRunnable, holdDelay)
                     true
                 }
+
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
                     deleteHandler.removeCallbacks(deleteRunnable)
                     safeUpdateSuggestions()
                     true
                 }
+
                 else -> false
             }
         }
 
         view.findViewById<Button>(R.id.k_enter)?.setOnClickListener {
             recordCurrentWordBeforeBoundary(endSentence = true)
+
             val ic = currentInputConnection
             if (ic != null) {
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                )
+                ic.sendKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+                )
             }
+
             safeUpdateSuggestions()
         }
 
@@ -372,7 +399,9 @@ class MyKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+
         isSensitiveField = isSensitiveEditor(info)
+
         if (isSensitiveField) {
             lastCommittedWord = null
             suggestionContainer?.removeAllViews()
@@ -408,7 +437,9 @@ class MyKeyboardService : InputMethodService() {
         }
 
         try {
-            val beforeText = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString() ?: return
+            val beforeText =
+                currentInputConnection?.getTextBeforeCursor(120, 0)?.toString() ?: return
+
             if (beforeText.isEmpty() || beforeText.last().isWhitespace()) {
                 if (endSentence) {
                     recordPhraseFromText(beforeText)
@@ -428,6 +459,7 @@ class MyKeyboardService : InputMethodService() {
                     val pairKey = "$prev|$token"
                     bigramCounts[pairKey] = (bigramCounts[pairKey] ?: 0) + 1
                 }
+
                 lastCommittedWord = token
             }
 
@@ -444,8 +476,10 @@ class MyKeyboardService : InputMethodService() {
 
     private fun recordPhraseFromText(textWithBoundary: String) {
         if (isSensitiveField) return
+
         val cleaned = textWithBoundary.trim()
         if (cleaned.isEmpty()) return
+
         val lastClause = cleaned
             .split('।', '.', '!', '?', '\n')
             .lastOrNull { it.isNotBlank() }
@@ -460,35 +494,47 @@ class MyKeyboardService : InputMethodService() {
 
     private fun getCurrentPrefix(): String {
         if (isSensitiveField) return ""
-        val beforeText = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: return ""
+
+        val beforeText =
+            currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: return ""
+
         if (beforeText.isEmpty() || beforeText.last().isWhitespace()) return ""
+
         val lastToken = beforeText.takeLastWhile { !it.isWhitespace() }
         return lastToken.trimStart('"', '\'', '(', '[', ',', '.', '।', '!', '?')
     }
 
     private fun getSentenceStartPrefix(): String {
         if (isSensitiveField) return ""
-        val beforeText = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return ""
+
+        val beforeText =
+            currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return ""
+
         val clause = beforeText.split('।', '.', '!', '?', '\n').lastOrNull() ?: return ""
         return clause.trimStart()
     }
 
     private fun getNextBigramCandidates(prevWord: String?): List<String> {
         if (isSensitiveField || prevWord.isNullOrEmpty()) return emptyList()
+
         val prefix = "$prevWord|"
+
         return bigramCounts.entries
             .filter { it.key.startsWith(prefix) && it.value >= 2 }
             .sortedByDescending { it.value }
-            .mapNotNull { it.key.removePrefix(prefix).takeIf { next -> next.isNotEmpty() } }
+            .mapNotNull {
+                it.key.removePrefix(prefix).takeIf { next -> next.isNotEmpty() }
+            }
     }
 
     private fun getFrequentPhraseMatches(startPrefix: String): List<String> {
         if (isSensitiveField || startPrefix.isEmpty()) return emptyList()
+
         return phraseCounts.entries
             .filter {
                 it.value > 10 &&
-                    it.key.startsWith(startPrefix, ignoreCase = true) &&
-                    it.key.length > startPrefix.length
+                it.key.startsWith(startPrefix, ignoreCase = true) &&
+                it.key.length > startPrefix.length
             }
             .sortedByDescending { it.value }
             .map { it.key }
@@ -497,17 +543,24 @@ class MyKeyboardService : InputMethodService() {
     private fun updateSuggestions() {
         val container = suggestionContainer ?: return
         container.removeAllViews()
-        if (isSymbolMode || isSensitiveField || isSensitiveEditor(currentInputEditorInfo)) return
+
+        if (isSymbolMode || isSensitiveField || isSensitiveEditor(currentInputEditorInfo)) {
+            return
+        }
 
         val wordPrefix = getCurrentPrefix()
         val sentencePrefix = getSentenceStartPrefix()
         val baseWords = if (isBangla) baseBanglaWords else baseEnglishWords
 
         val phraseMatches = getFrequentPhraseMatches(sentencePrefix)
+
         val bigramMatches = getNextBigramCandidates(lastCommittedWord)
-            .filter { wordPrefix.isEmpty() || it.startsWith(wordPrefix, ignoreCase = true) }
+            .filter {
+                wordPrefix.isEmpty() || it.startsWith(wordPrefix, ignoreCase = true)
+            }
 
         val allKnownWords = (wordCounts.keys + baseWords).distinct()
+
         val rankedByFrequency = allKnownWords.sortedWith(
             compareByDescending<String> { wordCounts[it] ?: 0 }
                 .thenBy { it.length }
@@ -517,10 +570,16 @@ class MyKeyboardService : InputMethodService() {
             rankedByFrequency.take(8)
         } else {
             val lowerPrefix = wordPrefix.lowercase()
-            val startsWithFreq = rankedByFrequency.filter { it.lowercase().startsWith(lowerPrefix) }
-            val containsFreq = rankedByFrequency.filter {
-                !it.lowercase().startsWith(lowerPrefix) && it.lowercase().contains(lowerPrefix)
+
+            val startsWithFreq = rankedByFrequency.filter {
+                it.lowercase().startsWith(lowerPrefix)
             }
+
+            val containsFreq = rankedByFrequency.filter {
+                !it.lowercase().startsWith(lowerPrefix) &&
+                it.lowercase().contains(lowerPrefix)
+            }
+
             (startsWithFreq + containsFreq).distinct().take(8)
         }
 
@@ -531,19 +590,24 @@ class MyKeyboardService : InputMethodService() {
                 combinedItems.add(phrase to true)
             }
         }
+
         for (bg in bigramMatches.take(3)) {
             if (combinedItems.none { it.first == bg }) {
                 combinedItems.add(bg to false)
             }
         }
+
         for (w in wordMatches) {
             if (combinedItems.size >= 9) break
+
             if (combinedItems.none { it.first == w }) {
                 combinedItems.add(w to false)
             }
         }
 
-        if (wordPrefix.isNotEmpty() && combinedItems.none { it.first.equals(wordPrefix, ignoreCase = true) }) {
+        if (wordPrefix.isNotEmpty() &&
+            combinedItems.none { it.first.equals(wordPrefix, ignoreCase = true) }
+        ) {
             combinedItems.add(0, wordPrefix to false)
         }
 
@@ -551,21 +615,34 @@ class MyKeyboardService : InputMethodService() {
             val chip = TextView(this).apply {
                 text = if (isPhrase) "★ $itemText" else itemText
                 textSize = 14f
-                setTextColor(if (isPhrase) Color.parseColor("#1E3A8A") else Color.parseColor("#111827"))
+
+                setTextColor(
+                    if (isPhrase) Color.parseColor("#1E3A8A")
+                    else Color.parseColor("#111827")
+                )
+
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(4), dp(12), dp(4))
+
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(14).toFloat()
-                    setColor(if (isPhrase) Color.parseColor("#DBEAFE") else Color.parseColor("#E5E7EB"))
+
+                    setColor(
+                        if (isPhrase) Color.parseColor("#DBEAFE")
+                        else Color.parseColor("#E5E7EB")
+                    )
                 }
+
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     marginEnd = dp(6)
                 }
+
                 layoutParams = params
+
                 setOnClickListener {
                     if (isPhrase) {
                         applyFullPhrase(itemText)
@@ -574,28 +651,35 @@ class MyKeyboardService : InputMethodService() {
                     }
                 }
             }
+
             container.addView(chip)
         }
     }
 
     private fun applyWordSuggestion(word: String) {
         if (isSensitiveField) return
+
         try {
             val ic = currentInputConnection ?: return
             val currentPrefix = getCurrentPrefix()
+
             ic.beginBatchEdit()
+
             if (currentPrefix.isNotEmpty()) {
                 ic.deleteSurroundingText(currentPrefix.length, 0)
             }
+
             ic.commitText("$word ", 1)
             ic.endBatchEdit()
 
             wordCounts[word] = (wordCounts[word] ?: 0) + 1
+
             val prev = lastCommittedWord
             if (!prev.isNullOrEmpty()) {
                 val pairKey = "$prev|$word"
                 bigramCounts[pairKey] = (bigramCounts[pairKey] ?: 0) + 1
             }
+
             lastCommittedWord = word
             saveLearnedData()
             safeUpdateSuggestions()
@@ -605,18 +689,23 @@ class MyKeyboardService : InputMethodService() {
 
     private fun applyFullPhrase(phrase: String) {
         if (isSensitiveField) return
+
         try {
             val ic = currentInputConnection ?: return
             val sentencePrefix = getSentenceStartPrefix()
+
             ic.beginBatchEdit()
+
             if (sentencePrefix.isNotEmpty()) {
                 ic.deleteSurroundingText(sentencePrefix.length, 0)
             }
+
             ic.commitText("$phrase ", 1)
             ic.endBatchEdit()
 
             phraseCounts[phrase] = (phraseCounts[phrase] ?: 0) + 1
             lastCommittedWord = phrase.substringAfterLast(" ").takeIf { it.isNotEmpty() }
+
             saveLearnedData()
             safeUpdateSuggestions()
         } catch (_: Exception) {
@@ -625,11 +714,25 @@ class MyKeyboardService : InputMethodService() {
 
     private fun saveLearnedData() {
         if (isSensitiveField) return
+
         try {
-            val prefs = getSharedPreferences("keyboard_smart_dict", Context.MODE_PRIVATE)
-            val wordStr = wordCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
-            val bigramStr = bigramCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
-            val phraseStr = phraseCounts.entries.joinToString(";;") { "${it.key}::${it.value}" }
+            val prefs = getSharedPreferences(
+                "keyboard_smart_dict",
+                Context.MODE_PRIVATE
+            )
+
+            val wordStr = wordCounts.entries.joinToString(";;") {
+                "${it.key}::${it.value}"
+            }
+
+            val bigramStr = bigramCounts.entries.joinToString(";;") {
+                "${it.key}::${it.value}"
+            }
+
+            val phraseStr = phraseCounts.entries.joinToString(";;") {
+                "${it.key}::${it.value}"
+            }
+
             prefs.edit()
                 .putString("words", wordStr)
                 .putString("bigrams", bigramStr)
@@ -641,7 +744,11 @@ class MyKeyboardService : InputMethodService() {
 
     private fun loadLearnedData() {
         try {
-            val prefs = getSharedPreferences("keyboard_smart_dict", Context.MODE_PRIVATE)
+            val prefs = getSharedPreferences(
+                "keyboard_smart_dict",
+                Context.MODE_PRIVATE
+            )
+
             parseMap(prefs.getString("words", ""), wordCounts)
             parseMap(prefs.getString("bigrams", ""), bigramCounts)
             parseMap(prefs.getString("phrases", ""), phraseCounts)
@@ -651,12 +758,16 @@ class MyKeyboardService : InputMethodService() {
 
     private fun parseMap(raw: String?, target: MutableMap<String, Int>) {
         target.clear()
+
         if (raw.isNullOrEmpty()) return
+
         for (entry in raw.split(";;")) {
             val idx = entry.lastIndexOf("::")
+
             if (idx > 0) {
                 val k = entry.substring(0, idx)
                 val v = entry.substring(idx + 2).toIntOrNull()
+
                 if (k.isNotEmpty() && v != null) {
                     target[k] = v
                 }
@@ -689,9 +800,11 @@ class MyKeyboardService : InputMethodService() {
         }
 
         val activeCount = minOf(lowerList.size, subOrUpperList.size)
+
         for (i in keyContainers.indices) {
             if (i < activeCount && i < mainTexts.size && i < subTexts.size) {
                 keyContainers[i].visibility = View.VISIBLE
+
                 if (!isSymbolMode && !isBangla && isUpperCase && i < englishUpper.size) {
                     mainTexts[i].text = englishUpper[i]
                     subTexts[i].text = subOrUpperList[i]
@@ -727,6 +840,7 @@ class MyKeyboardService : InputMethodService() {
         try {
             val ic = currentInputConnection ?: return
             val selectedText = ic.getSelectedText(0)
+
             if (selectedText.isNullOrEmpty()) {
                 ic.deleteSurroundingText(1, 0)
             } else {
