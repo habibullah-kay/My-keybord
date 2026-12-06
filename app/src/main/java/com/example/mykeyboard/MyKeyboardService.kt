@@ -323,7 +323,7 @@ class MyKeyboardService : InputMethodService() {
         }
         frame.addView(
             TextView(this).apply {
-                   text = Layouts.current.name
+                text = Layouts.current.name
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setTextColor(0xFF111827.toInt())
@@ -478,6 +478,7 @@ class MyKeyboardService : InputMethodService() {
     }
 
     private fun openClipboard() {
+        clipWatcher?.checkNow()
         clipPanel?.refresh()
         showOnly(3)
     }
@@ -524,6 +525,7 @@ class MyKeyboardService : InputMethodService() {
         val input = InputInfo.from(info)
 
         inPassword = input.isPassword
+        clipWatcher?.checkNow()
         searchMode = input.isSearch
         applyEnterIcon()
 
