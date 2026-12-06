@@ -54,8 +54,10 @@ class MyKeyboardService : InputMethodService() {
     private var clipPanel: ClipboardPanel? = null
     private var clipStore: ClipboardStore? = null
     private var clipWatcher: ClipboardWatcher? = null
+    private var emojiPanelView: View? = null
+    private var emojiPanel: EmojiPanel? = null
 
-    // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট, 3 = ক্লিপবোর্ড
+    // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট, 3 = ক্লিপবোর্ড, 4 = ইমোজি
     private var panelState = 0
 
     // পাসওয়ার্ড ঘরে কপি জমানো হবে না
@@ -301,6 +303,9 @@ class MyKeyboardService : InputMethodService() {
             SuggestionBar.CLIPBOARD -> {
                 if (panelState == 3) closePanels() else openClipboard()
             }
+            SuggestionBar.EMOJI -> {
+                if (panelState == 4) closePanels() else openEmoji()
+            }
         }
     }
 
@@ -310,8 +315,10 @@ class MyKeyboardService : InputMethodService() {
         cursorPanelView?.visibility = if (state == 1) View.VISIBLE else View.GONE
         numberPadView?.visibility = if (state == 2) View.VISIBLE else View.GONE
         clipPanelView?.visibility = if (state == 3) View.VISIBLE else View.GONE
+        emojiPanelView?.visibility = if (state == 4) View.VISIBLE else View.GONE
         suggestionBar?.setActive(SuggestionBar.NUMBERS, state == 2)
         suggestionBar?.setActive(SuggestionBar.CLIPBOARD, state == 3)
+        suggestionBar?.setActive(SuggestionBar.EMOJI, state == 4)
     }
 
     private fun openNumberPad(english: Boolean) {
@@ -322,6 +329,11 @@ class MyKeyboardService : InputMethodService() {
     private fun openClipboard() {
         clipPanel?.refresh()
         showOnly(3)
+    }
+
+    private fun openEmoji() {
+        emojiPanel?.refresh()
+        showOnly(4)
     }
 
     private fun closePanels() {
@@ -456,6 +468,18 @@ class MyKeyboardService : InputMethodService() {
         cpView.visibility = View.GONE
         clipPanelView = cpView
 
+        val ep = EmojiPanel(
+            context = this,
+            heightDp = panelH,
+            onType = { s -> currentInputConnection?.commitText(s, 1) },
+            onDelete = { deleteOne() },
+            onBack = { closePanels() }
+        )
+        emojiPanel = ep
+        val epView = ep.build()
+        epView.visibility = View.GONE
+        emojiPanelView = epView
+
         // বার + কিবোর্ড/প্যানেল একসাথে
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -465,6 +489,7 @@ class MyKeyboardService : InputMethodService() {
             addView(panel)
             addView(padView)
             addView(cpView)
+            addView(epView)
         }
     }
 
