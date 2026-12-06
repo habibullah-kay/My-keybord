@@ -1,5 +1,6 @@
 package com.example.mykeyboard
 
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
@@ -306,6 +307,7 @@ class MyKeyboardService : InputMethodService() {
             SuggestionBar.EMOJI -> {
                 if (panelState == 4) closePanels() else openEmoji()
             }
+            SuggestionBar.SCAN -> startScan()
         }
     }
 
@@ -340,6 +342,27 @@ class MyKeyboardService : InputMethodService() {
         showOnly(0)
     }
 
+    // ---------- QR ও বারকোড স্ক্যান ----------
+
+    // স্ক্যানার খোলে (ScanActivity.kt)
+    private fun startScan() {
+        try {
+            val intent = Intent(this, ScanActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    // স্ক্যান করা লেখা থাকলে লেখার ঘরে বসায়
+    private fun commitScanned() {
+        val ic = currentInputConnection ?: return
+        val text = ScanBridge.take() ?: return
+        ic.commitText(text, 1)
+    }
+
+    // ---------- এন্টার ও ইনপুট ঘর ----------
+
     // এন্টার কী-র আইকন: সার্চ বক্সে সার্চ, নইলে এন্টার
     private fun applyEnterIcon() {
         val kind = if (searchMode) IconKind.SEARCH else IconKind.ENTER
@@ -360,6 +383,11 @@ class MyKeyboardService : InputMethodService() {
         } else {
             closePanels()
         }
+
+        // স্ক্যান থেকে ফিরলে ফল বসায় (কিছুক্ষণ পরপর কয়েকবার দেখে নেয়)
+        commitScanned()
+        handler.postDelayed({ commitScanned() }, 300)
+        handler.postDelayed({ commitScanned() }, 900)
     }
 
     // ---------- কিবোর্ড বানানো ----------
