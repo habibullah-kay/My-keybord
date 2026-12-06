@@ -9,6 +9,9 @@ import android.widget.PopupWindow
 import android.widget.TextView
 
 // স্পেস বারে ডানে-বামে সোয়াইপ করলে লেআউট বদলায়
+// আঙুল যেখানে পড়েছে সেটাই শুরুর জায়গা:
+//   ডানে সরালে পরের লেআউট, বামে সরালে আগের লেআউট,
+//   শুরুর জায়গার কাছে ফিরলে আগের লেআউটই থাকে
 class SpaceSwipe(
     private val context: Context,
     private val getCurrent: () -> KeyboardLayout,      // এখন কোন লেআউট চলছে
@@ -19,14 +22,14 @@ class SpaceSwipe(
     // =====================================================
     //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val stepFraction = 0.25f   // স্পেস বারের কতটা অংশ সোয়াইপ করলে লেআউট বদলাবে
-    private val minStepDp = 36         // সর্বনিম্ন সোয়াইপের দূরত্ব
+    private val stepFraction = 0.15f   // স্পেস বারের কতটা অংশ সরালে লেআউট বদলাবে
+    private val minStepDp = 28         // সর্বনিম্ন সরার দূরত্ব
     private val textSizeSp = 18f       // বক্সের লেখার সাইজ
     private val boxGapDp = 4           // স্পেস বার ও বক্সের মাঝের ফাঁক
     // =====================================================
 
     private var downX = 0f
-    private var baseIndex = 0
+    private var base: KeyboardLayout? = null      // আঙুল পড়ার সময় যে লেআউট ছিল
     private var swiping = false
     private var selected: KeyboardLayout? = null
     private var popup: PopupWindow? = null
@@ -76,12 +79,23 @@ class SpaceSwipe(
     private fun reset() {
         swiping = false
         selected = null
+        base = null
     }
 
     // কিবোর্ড বন্ধ হওয়ার সময় ডাকুন
     fun dismiss() {
         hideBox()
         reset()
+    }
+
+    // ---------- লেআউট বাছা ----------
+
+    // শুরুর লেআউটের পরের (+১) বা আগের (-১) লেআউট
+    private fun neighbour(from: KeyboardLayout, dir: Int): KeyboardLayout {
+        val all = Layouts.all
+        val n = all.size
+        val i = all.indexOf(from).coerceAtLeast(0)
+        return all[((i + dir) % n + n) % n]
     }
 
     // ---------- আঙুলের নড়াচড়া ----------
@@ -96,17 +110,23 @@ class SpaceSwipe(
                     view.isPressed = true
                     downX = e.rawX
                     reset()
-                    baseIndex = Layouts.all.indexOf(getCurrent()).coerceAtLeast(0)
+                    base = getCurrent()
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val step = maxOf(view.width * stepFraction, dp(minStepDp).toFloat())
-                    // ডানে সরালে পরের লেআউট, বামে সরালে আগের লেআউট
-                    val steps = ((e.rawX - downX) / step).toInt()
-                    if (steps != 0 || swiping) {
-                        val n = Layouts.all.size
-                        val idx = ((baseIndex + steps) % n + n) % n
-                        val target = Layouts.all[idx]
+                    val from = base ?: getCurrent()
+                    val threshold = maxOf(view.width * stepFraction, dp(minStepDp).toFloat())
+                    val dx = e.rawX - downX
+
+                    // শুরুর জায়গা থেকে ডানে = +১, বামে = -১, কাছে = ০ (আগের লেআউট)
+                    val dir = when {
+                        dx >= threshold -> 1
+                        dx <= -threshold -> -1
+                        else -> 0
+                    }
+
+                    if (dir != 0 || swiping) {
+                        val target = if (dir == 0) from else neighbour(from, dir)
                         if (!swiping) {
                             swiping = true
                             showBox(view, target.name)
