@@ -323,7 +323,7 @@ class MyKeyboardService : InputMethodService() {
         }
         frame.addView(
             TextView(this).apply {
-                text = layout.name
+                   text = Layouts.current.name
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setTextColor(0xFF111827.toInt())
