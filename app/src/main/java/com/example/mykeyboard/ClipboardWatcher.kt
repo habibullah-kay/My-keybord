@@ -1,0 +1,47 @@
+package com.example.mykeyboard
+
+import android.content.ClipboardManager
+import android.content.Context
+
+// কপি করা লেখা ধরে তালিকায় জমায়
+class ClipboardWatcher(
+    private val context: Context,
+    private val store: ClipboardStore,
+    private val isBlocked: () -> Boolean,   // true হলে (যেমন পাসওয়ার্ড ঘরে) কিছু জমানো হবে না
+    private val onChanged: () -> Unit       // নতুন লেখা জমলে তালিকা নতুন করে সাজাতে
+) {
+
+    private val manager: ClipboardManager? =
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+
+    private val listener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (isBlocked()) return@OnPrimaryClipChangedListener
+        try {
+            val clip = manager?.primaryClip
+            if (clip != null && clip.itemCount > 0) {
+                val text = clip.getItemAt(0).coerceToText(context)?.toString()
+                if (!text.isNullOrEmpty()) {
+                    store.add(text)
+                    onChanged()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    // কপি ধরা শুরু
+    fun start() {
+        try {
+            manager?.addPrimaryClipChangedListener(listener)
+        } catch (_: Exception) {
+        }
+    }
+
+    // কপি ধরা বন্ধ
+    fun stop() {
+        try {
+            manager?.removePrimaryClipChangedListener(listener)
+        } catch (_: Exception) {
+        }
+    }
+}
