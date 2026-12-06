@@ -177,6 +177,11 @@ class MyKeyboardService : InputMethodService() {
     private var modeKey: Button? = null
     private var shiftKey: ImageView? = null
 
+    // কিবোর্ড ও কার্সর প্যানেল
+    private var keysView: View? = null
+    private var cursorPanelView: View? = null
+    private var panelOpen = false
+
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
 
@@ -486,12 +491,32 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    // ওপরের বারের আইকনে চাপলে
+    private fun onBarKey(kind: Int) {
+        when (kind) {
+            SuggestionBar.CURSOR -> toggleCursorPanel()
+        }
+    }
+
+    private fun toggleCursorPanel() {
+        panelOpen = !panelOpen
+        keysView?.visibility = if (panelOpen) View.GONE else View.VISIBLE
+        cursorPanelView?.visibility = if (panelOpen) View.VISIBLE else View.GONE
+    }
+
+    private fun closeCursorPanel() {
+        panelOpen = false
+        keysView?.visibility = View.VISIBLE
+        cursorPanelView?.visibility = View.GONE
+    }
+
     override fun onCreateInputView(): View {
         letterKeys.clear()
         mode = 0
+        panelOpen = false
 
-        // ওপরের আইকন বার (এখনো কোনো কাজ নেই, শুধু দেখা যায়)
-        val bar = SuggestionBar(this) { /* পরে প্রতিটার কাজ বসবে */ }.build()
+        // ওপরের আইকন বার
+        val bar = SuggestionBar(this) { kind -> onBarKey(kind) }.build()
 
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -544,13 +569,21 @@ class MyKeyboardService : InputMethodService() {
                 )
             )
         )
+        keysView = keys
 
-        // বার + কিবোর্ড একসাথে
+        // কার্সর প্যানেল (কিবোর্ডের সমান উচ্চতা)
+        val panelH = 4 * (keyHeightDp + rowGapDp) + 2 * topBottomPadDp
+        val panel = CursorPanel(this, panelH) { currentInputConnection }.build()
+        panel.visibility = View.GONE
+        cursorPanelView = panel
+
+        // বার + কিবোর্ড/প্যানেল একসাথে
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFE5E7EB.toInt())
             addView(bar)
             addView(keys)
+            addView(panel)
         }
     }
 
@@ -558,6 +591,7 @@ class MyKeyboardService : InputMethodService() {
         stopDelete()
         cancelLong()
         hidePopup()
+        closeCursorPanel()
         super.onFinishInputView(finishingInput)
     }
 
