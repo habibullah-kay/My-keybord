@@ -1,5 +1,7 @@
 package com.example.mykeyboard
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -50,35 +52,17 @@ class MyKeyboardService : InputMethodService() {
 
     // =====================================================
 
-    private val lower = listOf(
-        "দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো",
-        "া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল",
-        "য়", "শ", "চ", "আ", "ব", "ন", "ম", "ৃ", "্"
-    )
-
-    // শিফট বা লং প্রেসে যে অক্ষর আসবে
-    private val upper = listOf(
-        "ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ",
-        "অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং",
-        "য", "ঢ়", "ছ", "ঋ", "ভ", "ণ", "ঙ", "ৃ", "ঁ"
-    )
-
-    private val symbols = listOf(
-        "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০", "-", "/",
-        "@", "#", "৳", "%", "&", "*", "(", ")", "\"",
-        "!", "?", ":", ";", "'", "+", "=", "_", "~"
-    )
+    // অক্ষর আসে Layout.kt থেকে
+    private val layout get() = Layouts.current
+    private val lower get() = layout.lower
+    private val upper get() = layout.upper
+    private val symbols get() = layout.symbols
 
     // হালকা লেখার রং
     private val hintColor = 0xFF9CA3AF.toInt()
 
     // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
-    private fun extraFor(i: Int): String? = when (i) {
-        5 -> "ঞ"
-        15 -> "ৎ"
-        21 -> "্য"
-        else -> null
-    }
+    private fun extraFor(i: Int): String? = layout.extraFor(i)
 
     // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী): মেইনে = শিফটের অক্ষর, তারপর অতিরিক্ত
     // শিফট মোডে = শুধু অতিরিক্ত
@@ -101,7 +85,8 @@ class MyKeyboardService : InputMethodService() {
         else -> ""
     }
 
-    // কোডে আঁকা আইকন: 0 = শিফট, 1 = শিফট (ভরাট), 2 = ব্যাকস্পেস, 3 = এন্টার
+    // কোডে আঁকা আইকন:
+    // 0 = শিফট, 1 = শিফট (ভরাট), 2 = ব্যাকস্পেস, 3 = এন্টার, 4 = সার্চ
     private class IconDrawable(private val kind: Int, private val color: Int) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             strokeCap = Paint.Cap.ROUND
@@ -155,6 +140,12 @@ class MyKeyboardService : InputMethodService() {
                     paint.style = Paint.Style.STROKE
                     canvas.drawPath(p, paint)
                 }
+                4 -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 2.3f
+                    canvas.drawCircle(10.5f, 10.5f, 6.5f, paint)
+                    canvas.drawLine(15.5f, 15.5f, 21f, 21f, paint)
+                }
             }
             canvas.restore()
         }
@@ -179,15 +170,25 @@ class MyKeyboardService : InputMethodService() {
     private var modeKey: Button? = null
     private var shiftKey: ImageView? = null
 
-    // কিবোর্ড, কার্সর প্যানেল ও নাম্বার প্লেট
+    // এন্টার কী (সার্চ বক্সে সার্চ আইকন হয়)
+    private var enterKey: ImageView? = null
+    private var searchMode = false
+
+    // কিবোর্ড ও প্যানেলগুলো
     private var suggestionBar: SuggestionBar? = null
     private var keysView: View? = null
     private var cursorPanelView: View? = null
     private var numberPadView: View? = null
     private var numberPad: NumberPad? = null
+    private var clipPanelView: View? = null
+    private var clipPanel: ClipboardPanel? = null
+    private var clipStore: ClipboardStore? = null
 
-    // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট
+    // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট, 3 = ক্লিপবোর্ড
     private var panelState = 0
+
+    // পাসওয়ার্ড ঘরে কপি জমানো হবে না
+    private var inPassword = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
@@ -221,6 +222,43 @@ class MyKeyboardService : InputMethodService() {
     private val keyH get() = dp(keyHeightDp)
 
     private val iconColor = 0xFF374151.toInt()
+
+    // ---------- কপি ধরার ব্যবস্থা ----------
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (inPassword) return@OnPrimaryClipChangedListener
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip
+            if (clip != null && clip.itemCount > 0) {
+                val t = clip.getItemAt(0).coerceToText(this)?.toString()
+                if (!t.isNullOrEmpty()) {
+                    clipStore?.add(t)
+                    clipPanel?.refresh()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        clipStore = ClipboardStore(this)
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.addPrimaryClipChangedListener(clipListener)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.removePrimaryClipChangedListener(clipListener)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
+    }
 
     // একটা কী-র জায়গা: চওড়া = ভাগ, চারপাশে ফাঁকার অর্ধেক করে মার্জিন
     private fun cellLp(weight: Float): LinearLayout.LayoutParams {
@@ -504,10 +542,13 @@ class MyKeyboardService : InputMethodService() {
     private fun onBarKey(kind: Int) {
         when (kind) {
             SuggestionBar.CURSOR -> {
-                if (panelState == 1) closePanels() else openCursorPanel()
+                if (panelState == 1) closePanels() else showOnly(1)
             }
             SuggestionBar.NUMBERS -> {
                 if (panelState == 2) closePanels() else openNumberPad(false)
+            }
+            SuggestionBar.CLIPBOARD -> {
+                if (panelState == 3) closePanels() else openClipboard()
             }
         }
     }
@@ -517,11 +558,9 @@ class MyKeyboardService : InputMethodService() {
         keysView?.visibility = if (state == 0) View.VISIBLE else View.GONE
         cursorPanelView?.visibility = if (state == 1) View.VISIBLE else View.GONE
         numberPadView?.visibility = if (state == 2) View.VISIBLE else View.GONE
+        clipPanelView?.visibility = if (state == 3) View.VISIBLE else View.GONE
         suggestionBar?.setActive(SuggestionBar.NUMBERS, state == 2)
-    }
-
-    private fun openCursorPanel() {
-        showOnly(1)
+        suggestionBar?.setActive(SuggestionBar.CLIPBOARD, state == 3)
     }
 
     private fun openNumberPad(english: Boolean) {
@@ -529,14 +568,43 @@ class MyKeyboardService : InputMethodService() {
         showOnly(2)
     }
 
+    private fun openClipboard() {
+        clipPanel?.refresh()
+        showOnly(3)
+    }
+
     private fun closePanels() {
         showOnly(0)
     }
 
-    // ইনপুট বক্স নাম্বার/ফোন ধরনের হলে নিজে থেকে নাম্বার প্লেট
+    // এন্টার কী-র আইকন: সার্চ বক্সে সার্চ, নইলে এন্টার
+    private fun applyEnterIcon() {
+        enterKey?.setImageDrawable(IconDrawable(if (searchMode) 4 else 3, iconColor))
+    }
+
+    // ইনপুট বক্সের ধরন দেখে ব্যবস্থা নেয়
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        val type = info?.inputType ?: 0
+        val cls = type and InputType.TYPE_MASK_CLASS
+        val variation = type and InputType.TYPE_MASK_VARIATION
+
+        // পাসওয়ার্ড ঘরে কপি জমানো হবে না
+        inPassword = (cls == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )) || (cls == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+
+        // সার্চ বক্স কি না
+        val options = info?.imeOptions ?: 0
+        val action = options and EditorInfo.IME_MASK_ACTION
+        val noAction = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        searchMode = !noAction && action == EditorInfo.IME_ACTION_SEARCH
+        applyEnterIcon()
+
+        // নাম্বার বা ফোনের ঘরে নিজে থেকে নাম্বার প্লেট
         if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
             openNumberPad(true)
         } else {
@@ -587,27 +655,30 @@ class MyKeyboardService : InputMethodService() {
             )
         )
 
-        // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার
+        // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার (সার্চ বক্সে সার্চ আইকন)
         val toggle = key("১২৩", w4Big) {
             mode = if (mode == 2) 0 else 2
             refreshKeys()
         }
         modeKey = toggle
 
+        val enterBtn = iconKey(if (searchMode) 4 else 3, w4Big) { enter() }
+        enterKey = enterBtn
+
         keys.addView(
             row(
                 listOf(
                     toggle,
                     key(",", w4Small) { type(",") },
-                    key("প্রভাত", w4Space) { type(" ") },
+                    key(layout.name, w4Space) { type(" ") },
                     key("।", w4Small) { type("।") },
-                    iconKey(3, w4Big) { enter() }
+                    enterBtn
                 )
             )
         )
         keysView = keys
 
-        // কার্সর প্যানেল ও নাম্বার প্লেট (কিবোর্ডের সমান উচ্চতা)
+        // প্যানেলগুলো (কিবোর্ডের সমান উচ্চতা)
         val panelH = 4 * (keyHeightDp + rowGapDp) + 2 * topBottomPadDp
 
         val panel = CursorPanel(this, panelH) { currentInputConnection }.build()
@@ -627,6 +698,19 @@ class MyKeyboardService : InputMethodService() {
         padView.visibility = View.GONE
         numberPadView = padView
 
+        val store = clipStore ?: ClipboardStore(this).also { clipStore = it }
+        val cp = ClipboardPanel(
+            context = this,
+            heightDp = panelH,
+            store = store,
+            onPaste = { s -> currentInputConnection?.commitText(s, 1) },
+            onBack = { closePanels() }
+        )
+        clipPanel = cp
+        val cpView = cp.build()
+        cpView.visibility = View.GONE
+        clipPanelView = cpView
+
         // বার + কিবোর্ড/প্যানেল একসাথে
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -635,6 +719,7 @@ class MyKeyboardService : InputMethodService() {
             addView(keys)
             addView(panel)
             addView(padView)
+            addView(cpView)
         }
     }
 
@@ -703,8 +788,13 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    // সার্চ বক্সে সার্চ চালায়, নইলে এন্টার দেয়
     private fun enter() {
         val ic = currentInputConnection ?: return
+        if (searchMode) {
+            ic.performEditorAction(EditorInfo.IME_ACTION_SEARCH)
+            return
+        }
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
     }
