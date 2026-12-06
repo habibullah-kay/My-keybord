@@ -6,6 +6,7 @@ import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -20,7 +21,7 @@ import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
 
-    // মাপ আসে KeyboardSizes.kt থেকে, অক্ষর আসে Layout.kt থেকে
+    // মাপ আসে KeyboardSizes.kt থেকে, অক্ষর আসে লেআউটের ফাইল থেকে
     private val S = KeyboardSizes
     private val layout get() = Layouts.current
     private val lower get() = layout.lower
@@ -29,14 +30,26 @@ class MyKeyboardService : InputMethodService() {
 
     private val hintColor = 0xFF9CA3AF.toInt()
     private val iconColor = 0xFF374151.toInt()
+    private val capsLockBg = 0xFF9CA3AF.toInt()
 
     // লং প্রেসের ব্যবস্থা (LongPress.kt)
     private val longPress by lazy { LongPress(this) }
 
+    // স্পেস বারে সোয়াইপ করে লেআউট বদল (SpaceSwipe.kt)
+    private val spaceSwipe by lazy {
+        SpaceSwipe(
+            context = this,
+            getCurrent = { Layouts.current },
+            onSpace = { type(" ") },
+            onPick = { picked -> switchLayout(picked, true) }
+        )
+    }
+
     private class LetterKey(val main: TextView, val hint: TextView)
 
-    // mode: 0 = ছোট, 1 = শিফট, 2 = সংখ্যা/চিহ্ন
+    // mode: 0 = ছোট, 1 = শিফট (একবার), 2 = সংখ্যা/চিহ্ন, 3 = ক্যাপস লক
     private var mode = 0
+    private var lastShiftTap = 0L
     private val letterKeys = ArrayList<LetterKey>()
     private var modeKey: Button? = null
     private var shiftKey: ImageView? = null
@@ -47,7 +60,7 @@ class MyKeyboardService : InputMethodService() {
 
     // কিবোর্ড ও প্যানেলগুলো
     private var suggestionBar: SuggestionBar? = null
-    private var keysView: View? = null
+    private var keysView: LinearLayout? = null
     private var cursorPanelView: View? = null
     private var numberPadView: View? = null
     private var numberPad: NumberPad? = null
@@ -88,6 +101,9 @@ class MyKeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        // ফোনে জমা থাকা পছন্দের লেআউট
+        Layouts.current = Layouts.chosen(this)
+
         val store = ClipboardStore(this)
         clipStore = store
         val watcher = ClipboardWatcher(
@@ -107,30 +123,25 @@ class MyKeyboardService : InputMethodService() {
 
     // ---------- অক্ষর ও লং প্রেসের ঘর ----------
 
-    // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী): মেইনে = শিফটের অক্ষর, তারপর অতিরিক্ত
-    // শিফট মোডে = শুধু অতিরিক্ত
-    private fun longOptions(i: Int): List<String> {
-        val res = ArrayList<String>()
-        when (mode) {
-            0 -> {
-                if (upper[i] != lower[i]) res.add(upper[i])
-                layout.extraFor(i)?.let { res.add(it) }
-            }
-            1 -> layout.extraFor(i)?.let { res.add(it) }
-        }
-        return res
+    private fun isUpperMode() = mode == 1 || mode == 3
+
+    // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী)
+    private fun longOptions(i: Int): List<String> = when (mode) {
+        0 -> layout.mainLong(i)
+        1, 3 -> layout.shiftLong(i)
+        else -> emptyList()
     }
 
     // কী-র কোণে হালকা লেখা
     private fun hintFor(i: Int): String = when (mode) {
-        0 -> if (upper[i] != lower[i]) upper[i] else ""
-        1 -> layout.extraFor(i) ?: ""
+        0 -> layout.mainHint(i)
+        1, 3 -> layout.shiftHint(i)
         else -> ""
     }
 
-    private fun currentList(): List<String> = when (mode) {
-        1 -> upper
-        2 -> symbols
+    private fun currentList(): List<String> = when {
+        mode == 2 -> symbols
+        isUpperMode() -> upper
         else -> lower
     }
 
@@ -195,7 +206,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    // শিফট চাপা থাকলে একটা অক্ষর লেখার পর ছেড়ে দেয়
+    // শিফট (একবারের) চাপা থাকলে একটা অক্ষর লেখার পর ছেড়ে দেয়
     private fun resetShift() {
         if (mode == 1) {
             mode = 0
@@ -205,7 +216,7 @@ class MyKeyboardService : InputMethodService() {
 
     private fun letterKey(i: Int, weight: Float): FrameLayout {
         val main = TextView(this).apply {
-            text = lower[i]
+            text = currentList()[i]
             textSize = 18f
             setTextColor(0xFF111827.toInt())
             gravity = Gravity.CENTER
@@ -288,6 +299,144 @@ class MyKeyboardService : InputMethodService() {
                 true
             }
         }
+    }
+
+    // শিফট কী: একবার চাপলে একটা অক্ষর, দুবার চাপলে ক্যাপস লক (ইংরেজিতে)
+    private fun onShiftTap() {
+        if (mode == 2) return
+        val now = SystemClock.uptimeMillis()
+        mode = when {
+            mode == 3 -> 0
+            layout.hasCapsLock && mode == 1 && now - lastShiftTap < 400 -> 3
+            mode == 1 -> 0
+            else -> 1
+        }
+        lastShiftTap = now
+        refreshKeys()
+    }
+
+    // স্পেস বার: দুপাশে ‹ ›, মাঝে লেআউটের নাম, সোয়াইপে লেআউট বদল
+    private fun spaceBar(weight: Float): View {
+        val frame = FrameLayout(this).apply {
+            background = keyBackground(0xFFD1D5DB.toInt())
+            layoutParams = cellLp(weight)
+        }
+        frame.addView(
+            TextView(this).apply {
+                text = layout.name
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF111827.toInt())
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.addView(
+            TextView(this).apply {
+                text = "‹"
+                textSize = 22f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(0xFF6B7280.toInt())
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.START
+            ).apply { setMargins(dp(14), 0, 0, 0) }
+        )
+        frame.addView(
+            TextView(this).apply {
+                text = "›"
+                textSize = 22f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(0xFF6B7280.toInt())
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END
+            ).apply { setMargins(0, 0, dp(14), 0) }
+        )
+        spaceSwipe.attach(frame)
+        return frame
+    }
+
+    // ---------- লেআউট বদল ----------
+
+    private fun switchLayout(newLayout: KeyboardLayout, save: Boolean) {
+        Layouts.current = newLayout
+        if (save) Layouts.saveChosen(this, newLayout)
+        mode = 0
+        rebuildKeys()
+    }
+
+    // কিবোর্ডের সারিগুলো নতুন করে সাজায়
+    private fun rebuildKeys() {
+        val keys = keysView ?: return
+        keys.removeAllViews()
+        letterKeys.clear()
+        fillKeys(keys)
+    }
+
+    // বর্তমান লেআউট অনুযায়ী চার সারি সাজায়
+    private fun fillKeys(keys: LinearLayout) {
+        val L = layout
+        val r1 = L.rows[0]
+        val r2 = L.rows[1]
+        val r3 = L.rows[2]
+        val s2 = L.rowStart(1)
+        val s3 = L.rowStart(2)
+
+        // সারি ১
+        keys.addView(row((0 until r1).map { letterKey(it, L.w1) }))
+
+        // সারি ২: দুপাশে ফাঁকা
+        keys.addView(
+            row(
+                listOf(spacer(L.w2Spacer)) +
+                    (s2 until s2 + r2).map { letterKey(it, L.w2) } +
+                    listOf(spacer(L.w2Spacer))
+            )
+        )
+
+        // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
+        val shift = iconKey(IconKind.SHIFT, L.w3Side) { onShiftTap() }
+        shiftKey = shift
+        keys.addView(
+            row(
+                listOf<View>(shift) +
+                    (s3 until s3 + r3).map { letterKey(it, L.w3) } +
+                    deleteKey(L.w3Side)
+            )
+        )
+
+        // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার
+        val toggle = key(L.symbolsToggle, S.w4Big) {
+            mode = if (mode == 2) 0 else 2
+            refreshKeys()
+        }
+        modeKey = toggle
+
+        val enterBtn = iconKey(
+            if (searchMode) IconKind.SEARCH else IconKind.ENTER, S.w4Big
+        ) { enter() }
+        enterKey = enterBtn
+
+        keys.addView(
+            row(
+                listOf(
+                    toggle,
+                    key(",", S.w4Small) { type(",") },
+                    spaceBar(S.w4Space),
+                    key(L.periodKey, S.w4Small) { type(L.periodKey) },
+                    enterBtn
+                )
+            )
+        )
+
+        refreshKeys()
     }
 
     // ---------- ওপরের বার ও প্যানেল ----------
@@ -378,6 +527,16 @@ class MyKeyboardService : InputMethodService() {
         searchMode = input.isSearch
         applyEnterIcon()
 
+        // ইমেইল, ওয়েব ঠিকানা ও পাসওয়ার্ডের ঘরে ইংরেজি, নইলে পছন্দের লেআউট
+        val wantsEnglish = input.isEmail || input.isUrl || input.isPassword
+        val target = if (wantsEnglish) englishLayout else Layouts.chosen(this)
+        if (target !== Layouts.current) {
+            switchLayout(target, false)
+        } else if (mode != 0) {
+            mode = 0
+            refreshKeys()
+        }
+
         if (input.isNumberField) {
             openNumberPad(true)
         } else {
@@ -393,7 +552,6 @@ class MyKeyboardService : InputMethodService() {
     // ---------- কিবোর্ড বানানো ----------
 
     override fun onCreateInputView(): View {
-        letterKeys.clear()
         mode = 0
         panelState = 0
 
@@ -409,59 +567,9 @@ class MyKeyboardService : InputMethodService() {
                 dp(S.sidePadDp), dp(S.topBottomPadDp)
             )
         }
-
-        // সারি ১: ১২টা কী
-        keys.addView(row((0 until 12).map { letterKey(it, S.w1) }))
-
-        // সারি ২: ৯টা কী, দুপাশে ফাঁকা
-        keys.addView(
-            row(
-                listOf(spacer(S.w2Spacer)) +
-                    (12 until 21).map { letterKey(it, S.w2) } +
-                    listOf(spacer(S.w2Spacer))
-            )
-        )
-
-        // সারি ৩: বামে শিফট, ৯টা কী, ডানে ব্যাকস্পেস
-        val shift = iconKey(IconKind.SHIFT, S.w3Side) {
-            if (mode != 2) {
-                mode = if (mode == 1) 0 else 1
-                refreshKeys()
-            }
-        }
-        shiftKey = shift
-        keys.addView(
-            row(
-                listOf<View>(shift) +
-                    (21 until 30).map { letterKey(it, S.w3) } +
-                    deleteKey(S.w3Side)
-            )
-        )
-
-        // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার (সার্চ বক্সে সার্চ আইকন)
-        val toggle = key("১২৩", S.w4Big) {
-            mode = if (mode == 2) 0 else 2
-            refreshKeys()
-        }
-        modeKey = toggle
-
-        val enterBtn = iconKey(
-            if (searchMode) IconKind.SEARCH else IconKind.ENTER, S.w4Big
-        ) { enter() }
-        enterKey = enterBtn
-
-        keys.addView(
-            row(
-                listOf(
-                    toggle,
-                    key(",", S.w4Small) { type(",") },
-                    key(layout.name, S.w4Space) { type(" ") },
-                    key("।", S.w4Small) { type("।") },
-                    enterBtn
-                )
-            )
-        )
         keysView = keys
+        letterKeys.clear()
+        fillKeys(keys)
 
         // প্যানেলগুলো (কিবোর্ডের সমান উচ্চতা)
         val panelH = S.panelHeightDp
@@ -524,6 +632,7 @@ class MyKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         stopDelete()
         longPress.dismiss()
+        spaceSwipe.dismiss()
         closePanels()
         super.onFinishInputView(finishingInput)
     }
@@ -534,9 +643,14 @@ class MyKeyboardService : InputMethodService() {
             k.main.text = list[i]
             k.hint.text = hintFor(i)
         }
-        modeKey?.text = if (mode == 2) "অআ" else "১২৩"
-        val kind = if (mode == 1) IconKind.SHIFT_FILLED else IconKind.SHIFT
+        modeKey?.text = if (mode == 2) layout.lettersToggle else layout.symbolsToggle
+
+        val kind = if (mode == 1 || mode == 3) IconKind.SHIFT_FILLED else IconKind.SHIFT
         shiftKey?.setImageDrawable(IconDrawable(kind, iconColor))
+        // ক্যাপস লকে শিফট কী-র রং গাঢ় হয়
+        shiftKey?.background = keyBackground(
+            if (mode == 3) capsLockBg else 0xFFD1D5DB.toInt()
+        )
     }
 
     // ---------- লেখা, মোছা, এন্টার ----------
