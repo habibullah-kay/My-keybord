@@ -27,7 +27,7 @@ class SuggestionBar(
         const val CLIPBOARD = 2
         const val CURSOR = 3
         const val NUMBERS = 4
-        const val FONT = 5
+        const val SCAN = 5
         const val TRANSLATE = 6
         const val GRID = 7
         const val MIC = 8
@@ -129,10 +129,15 @@ class SuggestionBar(
                     text.textSize = 8.5f
                     canvas.drawText("123", 12f, 15.2f, text)
                 }
-                FONT -> {
+                SCAN -> {
                     badge()
-                    text.textSize = 13f
-                    canvas.drawText("A", 12f, 17f, text)
+                    // বারকোডের দাগ (ছোট-বড় চওড়া)
+                    canvas.drawRect(RectF(5.5f, 6.5f, 7f, 17.5f), white)
+                    canvas.drawRect(RectF(8.3f, 6.5f, 9f, 17.5f), white)
+                    canvas.drawRect(RectF(10.3f, 6.5f, 12.3f, 17.5f), white)
+                    canvas.drawRect(RectF(13.6f, 6.5f, 14.3f, 17.5f), white)
+                    canvas.drawRect(RectF(15.6f, 6.5f, 17f, 17.5f), white)
+                    canvas.drawRect(RectF(18.3f, 6.5f, 18.8f, 17.5f), white)
                 }
                 TRANSLATE -> {
                     badge()
