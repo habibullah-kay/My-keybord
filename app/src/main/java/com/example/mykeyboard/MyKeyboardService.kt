@@ -489,17 +489,20 @@ class MyKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         letterKeys.clear()
         mode = 0
-        val root = LinearLayout(this).apply {
+
+        // ওপরের আইকন বার (এখনো কোনো কাজ নেই, শুধু দেখা যায়)
+        val bar = SuggestionBar(this) { /* পরে প্রতিটার কাজ বসবে */ }.build()
+
+        val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFE5E7EB.toInt())
             setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
         }
 
         // সারি ১: ১২টা কী
-        root.addView(row((0 until 12).map { letterKey(it, w1) }))
+        keys.addView(row((0 until 12).map { letterKey(it, w1) }))
 
         // সারি ২: ৯টা কী, দুপাশে ফাঁকা
-        root.addView(
+        keys.addView(
             row(
                 listOf(spacer(w2Spacer)) +
                     (12 until 21).map { letterKey(it, w2) } +
@@ -515,7 +518,7 @@ class MyKeyboardService : InputMethodService() {
             }
         }
         shiftKey = shift
-        root.addView(
+        keys.addView(
             row(
                 listOf<View>(shift) +
                     (21 until 30).map { letterKey(it, w3) } +
@@ -530,7 +533,7 @@ class MyKeyboardService : InputMethodService() {
         }
         modeKey = toggle
 
-        root.addView(
+        keys.addView(
             row(
                 listOf(
                     toggle,
@@ -541,7 +544,14 @@ class MyKeyboardService : InputMethodService() {
                 )
             )
         )
-        return root
+
+        // বার + কিবোর্ড একসাথে
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFE5E7EB.toInt())
+            addView(bar)
+            addView(keys)
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
