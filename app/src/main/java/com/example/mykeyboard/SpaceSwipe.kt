@@ -7,14 +7,13 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 
 // স্পেস বারে ডানে-বামে সোয়াইপ করলে লেআউট বদলায়
 // ওপরের বক্সে নাম স্লাইড করে বদলায়: আঙুল যতটুকু সরে ততটুকুই পরের নাম দেখা যায়
-// পরের নাম পুরোপুরি দেখা গেলে (বক্স নীল হয়) আঙুল তুললে লেআউট বদলায়
+// আঙুল তোলার সময় যে নামের বেশি অংশ দেখা যায়, সেই লেআউট চালু হয়
 class SpaceSwipe(
     private val context: Context,
     private val getCurrent: () -> KeyboardLayout,      // এখন কোন লেআউট চলছে
@@ -27,11 +26,13 @@ class SpaceSwipe(
     // =====================================================
     private val slopDp = 8             // এর চেয়ে কম সরলে সোয়াইপ ধরা হয় না (শুধু চাপ)
     private val slideSpeed = 1.0f      // বক্সের নাম আঙুলের কত গুণ গতিতে সরবে
-                                       // (১.০ = আঙুলের সমান, ১.৫ = কম সরালেই পুরোপুরি আসবে)
-    private val textSizeSp = 18f       // বক্সের লেখার সাইজ
+                                       // (১.০ = আঙুলের সমান, ১.৫ = কম সরালেই বেশি সরবে)
+    private val boxShrinkDp = 28       // স্পেস বারের চেয়ে বক্স মোট কত dp সরু হবে
+    private val boxShrinkHeightDp = 8  // স্পেস বারের চেয়ে বক্স কত dp কম উঁচু হবে
+    private val innerPadDp = 8         // বক্সের দুপাশের ভেতরের ফাঁকা (নাম এর ভেতর দিয়ে ঢোকে)
+    private val textSizeSp = 17f       // বক্সের লেখার সাইজ
     private val boxGapDp = 4           // স্পেস বার ও বক্সের মাঝের ফাঁক
-    private val normalBg = 0xFFFFFFFF.toInt()   // সাধারণ অবস্থায় বক্সের রং
-    private val readyBg = 0xFFDBEAFE.toInt()    // নাম পুরোপুরি এলে বক্সের রং (নীল)
+    private val boxBgColor = 0xFFFFFFFF.toInt()
     // =====================================================
 
     private val handler = Handler(Looper.getMainLooper())
@@ -41,61 +42,65 @@ class SpaceSwipe(
     private var target: KeyboardLayout? = null    // এখন যে লেআউট ঢুকছে
     private var swiping = false
     private var sign = 1                          // +১ = ডানে, -১ = বামে
-    private var full = false                      // পরের নাম পুরোপুরি এসেছে কি না
+    private var slid = 0f                         // নাম এখন কতটা সরেছে
 
     private var popup: PopupWindow? = null
-    private var box: FrameLayout? = null
-    private var boxBg: GradientDrawable? = null
     private var curText: TextView? = null
     private var nextText: TextView? = null
-    private var boxWidth = 0
+    private var innerW = 0                        // নাম যে জায়গার ভেতর দিয়ে সরে তার চওড়া
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
     // ---------- ভাসমান বক্স ----------
 
-    private fun makeText(w: Int, h: Int, text: String): TextView {
+    private fun makeText(w: Int, text: String): TextView {
         return TextView(context).apply {
             this.text = text
             textSize = textSizeSp
             gravity = Gravity.CENTER
             setTextColor(0xFF111827.toInt())
-            layoutParams = FrameLayout.LayoutParams(w, h)
+            layoutParams = FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT)
         }
     }
 
     private fun showBox(anchor: View, currentName: String, nextName: String) {
         hideBox()
-        val w = anchor.width
-        val h = anchor.height
-        boxWidth = w
+
+        val boxW = (anchor.width - dp(boxShrinkDp)).coerceAtLeast(dp(80))
+        val boxH = (anchor.height - dp(boxShrinkHeightDp)).coerceAtLeast(dp(24))
+        val pad = dp(innerPadDp)
+        innerW = boxW - 2 * pad
 
         val bg = GradientDrawable().apply {
             cornerRadius = dp(6).toFloat()
-            setColor(normalBg)
+            setColor(boxBgColor)
             setStroke(dp(1), 0xFFB0B7C3.toInt())
         }
-        boxBg = bg
 
+        // দুপাশে ফাঁকা (padding) আছে, তাই নাম ওই ফাঁকার ভেতরের কিনারা থেকেই ঢোকে ও বেরোয়
         val container = FrameLayout(context).apply {
             background = bg
-            clipChildren = true
+            setPadding(pad, 0, pad, 0)
             clipToPadding = true
+            clipChildren = true
         }
-        val cur = makeText(w, h, currentName)
-        val nxt = makeText(w, h, nextName)
+        val cur = makeText(innerW, currentName)
+        val nxt = makeText(innerW, nextName)
         container.addView(cur)
         container.addView(nxt)
         curText = cur
         nextText = nxt
-        box = container
+        // পরের নাম শুরুতে ভেতরের জায়গার বাইরে (দেখা যায় না)
+        nxt.translationX = innerW.toFloat()
 
-        val pw = PopupWindow(container, w, h)
+        val pw = PopupWindow(container, boxW, boxH)
         pw.isClippingEnabled = false
         pw.isTouchable = false
         pw.elevation = dp(6).toFloat()
         try {
-            pw.showAsDropDown(anchor, 0, -(anchor.height + h + dp(boxGapDp)))
+            val xoff = (anchor.width - boxW) / 2
+            val yoff = -(anchor.height + boxH + dp(boxGapDp))
+            pw.showAsDropDown(anchor, xoff, yoff)
             popup = pw
         } catch (_: Exception) {
             popup = null
@@ -108,34 +113,27 @@ class SpaceSwipe(
         } catch (_: Exception) {
         }
         popup = null
-        box = null
-        boxBg = null
         curText = null
         nextText = null
     }
 
     // আঙুলের সরার পরিমাণ অনুযায়ী নামগুলো সরায়
     private fun slide(dx: Float) {
-        val w = boxWidth
+        val w = innerW
         if (w <= 0) return
         val d = minOf(Math.abs(dx) * slideSpeed, w.toFloat())
         val s = sign.toFloat()
+        slid = d
 
         // বর্তমান নাম আঙুলের সাথে সরে বেরিয়ে যায়
         curText?.translationX = s * d
         // পরের নাম উল্টো দিক থেকে ঢোকে
         nextText?.translationX = s * d - s * w
-
-        val nowFull = d >= w - 1f
-        if (nowFull != full) {
-            full = nowFull
-            boxBg?.setColor(if (full) readyBg else normalBg)
-        }
     }
 
     private fun reset() {
         swiping = false
-        full = false
+        slid = 0f
         base = null
         target = null
     }
@@ -201,9 +199,10 @@ class SpaceSwipe(
                     view.isPressed = false
                     hideBox()
                     if (swiping) {
-                        // পরের নাম পুরোপুরি এসে থাকলেই লেআউট বদলায়
+                        // যে নামের বেশি অংশ দেখা যাচ্ছিল (অর্ধেকের বেশি সরলে নতুনটা), সেটা চালু হয়
                         val t = target
-                        if (full && t != null && t !== getCurrent()) {
+                        val moreThanHalf = slid > innerW / 2f
+                        if (moreThanHalf && t != null && t !== getCurrent()) {
                             // টাচ শেষ হওয়ার পর বদলায়, নইলে কী-র ভিউ টাচের মাঝেই সরে যায়
                             handler.post { onPick(t) }
                         }
