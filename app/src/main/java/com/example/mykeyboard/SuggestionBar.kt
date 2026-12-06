@@ -42,7 +42,10 @@ class SuggestionBar(
     private val sidePadDp = 4         // দুপাশের জায়গা
     private val barColor = 0xFFE5E7EB.toInt()
     private val iconColor = 0xFF475569.toInt()
+    private val activeColor = 0xFF0F9D8A.toInt()   // সক্রিয় আইকনের রং (সবুজ)
     // =====================================================
+
+    private val icons = HashMap<Int, ImageView>()
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
@@ -168,6 +171,7 @@ class SuggestionBar(
                 dp(iconSizeDp), dp(iconSizeDp), Gravity.CENTER
             )
         }
+        icons[kind] = icon
 
         val cell = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
@@ -193,8 +197,14 @@ class SuggestionBar(
         return cell
     }
 
+    // কোনো আইকনকে সবুজ (সক্রিয়) বা সাধারণ করে
+    fun setActive(kind: Int, on: Boolean) {
+        icons[kind]?.setImageDrawable(BarIcon(kind, if (on) activeColor else iconColor))
+    }
+
     // বারটা বানিয়ে ফেরত দেয়
     fun build(): View {
+        icons.clear()
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
