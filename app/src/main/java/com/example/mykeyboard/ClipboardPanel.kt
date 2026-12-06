@@ -12,53 +12,108 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
+import org.json.JSONObject
+
+// তালিকার একটা লেখা
+class ClipItem(val text: String, val pinned: Boolean)
 
 // কপি করা লেখার তালিকা (ফোনে জমা থাকে)
 class ClipboardStore(context: Context) {
 
+    private class Entry(val text: String, var pinned: Boolean)
+
     private val prefs = context.getSharedPreferences("clip_history", Context.MODE_PRIVATE)
-    private val items = ArrayList<String>()
-    private val maxItems = 30        // সর্বোচ্চ কয়টা লেখা জমবে
+    private val entries = ArrayList<Entry>()   // নতুনটা আগে
+
+    private val maxUnpinned = 30     // পিন ছাড়া সর্বোচ্চ কয়টা লেখা জমবে
+    private val maxPinned = 20       // সর্বোচ্চ কয়টা পিন করা যাবে
     private val maxLength = 5000     // এর চেয়ে লম্বা লেখা জমবে না
 
     init {
         load()
     }
 
-    fun all(): List<String> = items.toList()
+    // পিন করাগুলো আগে, তারপর বাকিগুলো (নতুন থেকে পুরনো)
+    fun all(): List<ClipItem> {
+        val pinned = entries.filter { it.pinned }
+        val others = entries.filter { !it.pinned }
+        return (pinned + others).map { ClipItem(it.text, it.pinned) }
+    }
 
+    fun contains(text: String): Boolean {
+        val t = text.trim()
+        return entries.any { it.text == t }
+    }
+
+    // নতুন কপি যোগ করে (আগে থাকলে ওপরে তোলে)
     fun add(text: String) {
         val t = text.trim()
         if (t.isEmpty() || t.length > maxLength) return
-        items.remove(t)
-        items.add(0, t)
-        while (items.size > maxItems) items.removeAt(items.size - 1)
+        val existing = entries.firstOrNull { it.text == t }
+        if (existing != null) {
+            entries.remove(existing)
+            entries.add(0, existing)
+        } else {
+            entries.add(0, Entry(t, false))
+        }
+        trimExtra()
         save()
     }
 
     fun remove(text: String) {
-        items.remove(text)
+        entries.removeAll { it.text == text }
         save()
     }
 
-    fun clear() {
-        items.clear()
+    // পিন করে বা পিন খোলে
+    fun togglePin(text: String) {
+        val e = entries.firstOrNull { it.text == text } ?: return
+        if (!e.pinned && entries.count { it.pinned } >= maxPinned) return
+        e.pinned = !e.pinned
+        trimExtra()
         save()
+    }
+
+    // পিন করা বাদে সব মোছে
+    fun clearUnpinned() {
+        entries.removeAll { !it.pinned }
+        save()
+    }
+
+    // পিন ছাড়া লেখা সীমার বেশি হলে সবচেয়ে পুরনোগুলো বাদ দেয়
+    private fun trimExtra() {
+        while (entries.count { !it.pinned } > maxUnpinned) {
+            val idx = entries.indexOfLast { !it.pinned }
+            if (idx < 0) break
+            entries.removeAt(idx)
+        }
     }
 
     private fun load() {
         try {
-            val arr = JSONArray(prefs.getString("items", "[]"))
-            for (i in 0 until arr.length()) items.add(arr.getString(i))
+            val raw = prefs.getString("items2", null)
+            if (raw != null) {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    entries.add(Entry(o.getString("t"), o.optBoolean("p", false)))
+                }
+            } else {
+                // আগের সংস্করণের তালিকা থাকলে সেটা নিয়ে আসে
+                val old = JSONArray(prefs.getString("items", "[]"))
+                for (i in 0 until old.length()) entries.add(Entry(old.getString(i), false))
+            }
         } catch (_: Exception) {
-            items.clear()
+            entries.clear()
         }
     }
 
     private fun save() {
         val arr = JSONArray()
-        items.forEach { arr.put(it) }
-        prefs.edit().putString("items", arr.toString()).apply()
+        entries.forEach {
+            arr.put(JSONObject().put("t", it.text).put("p", it.pinned))
+        }
+        prefs.edit().putString("items2", arr.toString()).apply()
     }
 }
 
@@ -80,6 +135,7 @@ class ClipboardPanel(
     private val cornerDp = 10         // কোণের গোল
     private val itemTextSize = 15f    // লেখার সাইজ
     private val whiteKey = 0xFFFFFFFF.toInt()
+    private val pinnedKey = 0xFFFEF9C3.toInt()   // পিন করা লেখার ব্যাকগ্রাউন্ড (হালকা হলুদ)
     private val grayKey = 0xFFD1D5DB.toInt()
     private val textColor = 0xFF111827.toInt()
     private val hintColor = 0xFF6B7280.toInt()
@@ -115,14 +171,14 @@ class ClipboardPanel(
         }
     }
 
-    // একটা লেখার সারি
-    private fun itemRow(text: String): View {
+    // একটা লেখার সারি: লেখা | পিন | মোছা
+    private fun itemRow(item: ClipItem): View {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = bg(whiteKey)
+            background = bg(if (item.pinned) pinnedKey else whiteKey)
             isClickable = true
-            setOnClickListener { onPaste(text) }
+            setOnClickListener { onPaste(item.text) }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, 0, 0, dp(itemGapDp)) }
@@ -131,7 +187,7 @@ class ClipboardPanel(
 
         row.addView(
             TextView(context).apply {
-                this.text = text
+                text = item.text
                 textSize = itemTextSize
                 setTextColor(textColor)
                 maxLines = 3
@@ -140,18 +196,34 @@ class ClipboardPanel(
             }
         )
 
+        // পিন বাটন: পিন করা থাকলে স্পষ্ট, নইলে ঝাপসা
         row.addView(
             TextView(context).apply {
-                this.text = "✕"
+                text = "📌"
+                textSize = 17f
+                gravity = Gravity.CENTER
+                alpha = if (item.pinned) 1f else 0.3f
+                isClickable = true
+                setOnClickListener {
+                    store.togglePin(item.text)
+                    refresh()
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(36))
+            }
+        )
+
+        row.addView(
+            TextView(context).apply {
+                text = "✕"
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setTextColor(hintColor)
                 isClickable = true
                 setOnClickListener {
-                    store.remove(text)
+                    store.remove(item.text)
                     refresh()
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(36))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(36))
             }
         )
         return row
@@ -188,7 +260,7 @@ class ClipboardPanel(
             )
         }
 
-        // ওপরের সারি: নাম | সব মুছুন | কখগ
+        // ওপরের সারি: নাম | সব মুছুন (পিন করা থাকে) | কখগ
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -207,7 +279,7 @@ class ClipboardPanel(
         )
         val clearBtn = headerButton("সব মুছুন").apply {
             setOnClickListener {
-                store.clear()
+                store.clearUnpinned()
                 refresh()
             }
         }
