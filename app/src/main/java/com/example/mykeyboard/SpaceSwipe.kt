@@ -2,16 +2,19 @@ package com.example.mykeyboard
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 
 // স্পেস বারে ডানে-বামে সোয়াইপ করলে লেআউট বদলায়
-// আঙুল যেখানে পড়েছে সেটাই শুরুর জায়গা:
-//   ডানে সরালে পরের লেআউট, বামে সরালে আগের লেআউট,
-//   শুরুর জায়গার কাছে ফিরলে আগের লেআউটই থাকে
+// ওপরের বক্সে নাম স্লাইড করে বদলায়: আঙুল যতটুকু সরে ততটুকুই পরের নাম দেখা যায়
+// পরের নাম পুরোপুরি দেখা গেলে (বক্স নীল হয়) আঙুল তুললে লেআউট বদলায়
 class SpaceSwipe(
     private val context: Context,
     private val getCurrent: () -> KeyboardLayout,      // এখন কোন লেআউট চলছে
@@ -22,40 +25,72 @@ class SpaceSwipe(
     // =====================================================
     //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val stepFraction = 0.15f   // স্পেস বারের কতটা অংশ সরালে লেআউট বদলাবে
-    private val minStepDp = 28         // সর্বনিম্ন সরার দূরত্ব
+    private val slopDp = 8             // এর চেয়ে কম সরলে সোয়াইপ ধরা হয় না (শুধু চাপ)
+    private val slideSpeed = 1.0f      // বক্সের নাম আঙুলের কত গুণ গতিতে সরবে
+                                       // (১.০ = আঙুলের সমান, ১.৫ = কম সরালেই পুরোপুরি আসবে)
     private val textSizeSp = 18f       // বক্সের লেখার সাইজ
     private val boxGapDp = 4           // স্পেস বার ও বক্সের মাঝের ফাঁক
+    private val normalBg = 0xFFFFFFFF.toInt()   // সাধারণ অবস্থায় বক্সের রং
+    private val readyBg = 0xFFDBEAFE.toInt()    // নাম পুরোপুরি এলে বক্সের রং (নীল)
     // =====================================================
+
+    private val handler = Handler(Looper.getMainLooper())
 
     private var downX = 0f
     private var base: KeyboardLayout? = null      // আঙুল পড়ার সময় যে লেআউট ছিল
+    private var target: KeyboardLayout? = null    // এখন যে লেআউট ঢুকছে
     private var swiping = false
-    private var selected: KeyboardLayout? = null
+    private var sign = 1                          // +১ = ডানে, -১ = বামে
+    private var full = false                      // পরের নাম পুরোপুরি এসেছে কি না
+
     private var popup: PopupWindow? = null
-    private var label: TextView? = null
+    private var box: FrameLayout? = null
+    private var boxBg: GradientDrawable? = null
+    private var curText: TextView? = null
+    private var nextText: TextView? = null
+    private var boxWidth = 0
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
     // ---------- ভাসমান বক্স ----------
 
-    private fun showBox(anchor: View, text: String) {
-        hideBox()
-        val w = anchor.width
-        val h = anchor.height
-        val tv = TextView(context).apply {
+    private fun makeText(w: Int, h: Int, text: String): TextView {
+        return TextView(context).apply {
             this.text = text
             textSize = textSizeSp
             gravity = Gravity.CENTER
             setTextColor(0xFF111827.toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFB0B7C3.toInt())
-            }
+            layoutParams = FrameLayout.LayoutParams(w, h)
         }
-        label = tv
-        val pw = PopupWindow(tv, w, h)
+    }
+
+    private fun showBox(anchor: View, currentName: String, nextName: String) {
+        hideBox()
+        val w = anchor.width
+        val h = anchor.height
+        boxWidth = w
+
+        val bg = GradientDrawable().apply {
+            cornerRadius = dp(6).toFloat()
+            setColor(normalBg)
+            setStroke(dp(1), 0xFFB0B7C3.toInt())
+        }
+        boxBg = bg
+
+        val container = FrameLayout(context).apply {
+            background = bg
+            clipChildren = true
+            clipToPadding = true
+        }
+        val cur = makeText(w, h, currentName)
+        val nxt = makeText(w, h, nextName)
+        container.addView(cur)
+        container.addView(nxt)
+        curText = cur
+        nextText = nxt
+        box = container
+
+        val pw = PopupWindow(container, w, h)
         pw.isClippingEnabled = false
         pw.isTouchable = false
         pw.elevation = dp(6).toFloat()
@@ -73,13 +108,36 @@ class SpaceSwipe(
         } catch (_: Exception) {
         }
         popup = null
-        label = null
+        box = null
+        boxBg = null
+        curText = null
+        nextText = null
+    }
+
+    // আঙুলের সরার পরিমাণ অনুযায়ী নামগুলো সরায়
+    private fun slide(dx: Float) {
+        val w = boxWidth
+        if (w <= 0) return
+        val d = minOf(Math.abs(dx) * slideSpeed, w.toFloat())
+        val s = sign.toFloat()
+
+        // বর্তমান নাম আঙুলের সাথে সরে বেরিয়ে যায়
+        curText?.translationX = s * d
+        // পরের নাম উল্টো দিক থেকে ঢোকে
+        nextText?.translationX = s * d - s * w
+
+        val nowFull = d >= w - 1f
+        if (nowFull != full) {
+            full = nowFull
+            boxBg?.setColor(if (full) readyBg else normalBg)
+        }
     }
 
     private fun reset() {
         swiping = false
-        selected = null
+        full = false
         base = null
+        target = null
     }
 
     // কিবোর্ড বন্ধ হওয়ার সময় ডাকুন
@@ -115,26 +173,27 @@ class SpaceSwipe(
 
                 MotionEvent.ACTION_MOVE -> {
                     val from = base ?: getCurrent()
-                    val threshold = maxOf(view.width * stepFraction, dp(minStepDp).toFloat())
                     val dx = e.rawX - downX
 
-                    // শুরুর জায়গা থেকে ডানে = +১, বামে = -১, কাছে = ০ (আগের লেআউট)
-                    val dir = when {
-                        dx >= threshold -> 1
-                        dx <= -threshold -> -1
-                        else -> 0
+                    if (!swiping && Math.abs(dx) >= dp(slopDp)) {
+                        // সোয়াইপ শুরু: বক্স আসে
+                        swiping = true
+                        sign = if (dx >= 0f) 1 else -1
+                        val t = neighbour(from, sign)
+                        target = t
+                        showBox(view, from.name, t.name)
                     }
 
-                    if (dir != 0 || swiping) {
-                        val target = if (dir == 0) from else neighbour(from, dir)
-                        if (!swiping) {
-                            swiping = true
-                            showBox(view, target.name)
+                    if (swiping) {
+                        // দিক বদলালে পরের নামও বদলায়
+                        val newSign = if (dx >= 0f) 1 else -1
+                        if (newSign != sign) {
+                            sign = newSign
+                            val t = neighbour(from, sign)
+                            target = t
+                            nextText?.text = t.name
                         }
-                        if (target !== selected) {
-                            selected = target
-                            label?.text = target.name
-                        }
+                        slide(dx)
                     }
                 }
 
@@ -142,8 +201,12 @@ class SpaceSwipe(
                     view.isPressed = false
                     hideBox()
                     if (swiping) {
-                        val t = selected
-                        if (t != null && t !== getCurrent()) onPick(t)
+                        // পরের নাম পুরোপুরি এসে থাকলেই লেআউট বদলায়
+                        val t = target
+                        if (full && t != null && t !== getCurrent()) {
+                            // টাচ শেষ হওয়ার পর বদলায়, নইলে কী-র ভিউ টাচের মাঝেই সরে যায়
+                            handler.post { onPick(t) }
+                        }
                     } else {
                         onSpace()
                     }
