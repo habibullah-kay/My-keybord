@@ -1,19 +1,10 @@
 package com.example.mykeyboard
 
-import android.content.ClipboardManager
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.ColorFilter
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PixelFormat
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -24,143 +15,22 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 
 class MyKeyboardService : InputMethodService() {
 
-    // =====================================================
-    //  মাপ (এখানের সংখ্যা বদলে মাপ ঠিক করুন)
-    // =====================================================
-
-    // উচ্চতা ও ফাঁক (dp)
-    private val keyHeightDp = 42      // কী-র উচ্চতা
-    private val rowGapDp = 10         // সারি থেকে সারির ফাঁক
-    private val keyGapDp = 6          // কী থেকে কী-র ফাঁক
-    private val sidePadDp = 4         // কিবোর্ডের দুপাশের জায়গা
-    private val topBottomPadDp = 6    // কিবোর্ডের ওপর-নিচের জায়গা
-
-    // চওড়া (ভাগ: প্রতি সারির যোগফল ১০৫৬ রাখুন)
-    private val w1 = 88f              // সারি ১: প্রতিটা কী
-    private val w2 = 103f             // সারি ২: প্রতিটা কী
-    private val w2Spacer = 64.5f      // সারি ২: দুপাশের ফাঁকা
-    private val w3 = 88f              // সারি ৩: অক্ষরের কী
-    private val w3Side = 132f         // সারি ৩: শিফট ও ব্যাকস্পেস
-    private val w4Big = 185f          // সারি ৪: ১২৩ ও এন্টার
-    private val w4Small = 98f         // সারি ৪: কমা ও দাড়ি
-    private val w4Space = 490f        // সারি ৪: স্পেস
-
-    // =====================================================
-
-    // অক্ষর আসে Layout.kt থেকে
+    // মাপ আসে KeyboardSizes.kt থেকে, অক্ষর আসে Layout.kt থেকে
+    private val S = KeyboardSizes
     private val layout get() = Layouts.current
     private val lower get() = layout.lower
     private val upper get() = layout.upper
     private val symbols get() = layout.symbols
 
-    // হালকা লেখার রং
     private val hintColor = 0xFF9CA3AF.toInt()
+    private val iconColor = 0xFF374151.toInt()
 
-    // অতিরিক্ত অক্ষর (মেইন কিবোর্ডে অদৃশ্য, শিফটে কোণে দেখা যায়)
-    private fun extraFor(i: Int): String? = layout.extraFor(i)
-
-    // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী): মেইনে = শিফটের অক্ষর, তারপর অতিরিক্ত
-    // শিফট মোডে = শুধু অতিরিক্ত
-    private fun longOptions(i: Int): List<String> {
-        val res = ArrayList<String>()
-        when (mode) {
-            0 -> {
-                if (upper[i] != lower[i]) res.add(upper[i])
-                extraFor(i)?.let { res.add(it) }
-            }
-            1 -> extraFor(i)?.let { res.add(it) }
-        }
-        return res
-    }
-
-    // কী-র কোণে হালকা লেখা
-    private fun hintFor(i: Int): String = when (mode) {
-        0 -> if (upper[i] != lower[i]) upper[i] else ""
-        1 -> extraFor(i) ?: ""
-        else -> ""
-    }
-
-    // কোডে আঁকা আইকন:
-    // 0 = শিফট, 1 = শিফট (ভরাট), 2 = ব্যাকস্পেস, 3 = এন্টার, 4 = সার্চ
-    private class IconDrawable(private val kind: Int, private val color: Int) : Drawable() {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            strokeWidth = 2f
-        }
-
-        override fun draw(canvas: Canvas) {
-            val b = bounds
-            val s = minOf(b.width(), b.height()) / 24f
-            canvas.save()
-            canvas.translate(
-                b.left + (b.width() - 24f * s) / 2f,
-                b.top + (b.height() - 24f * s) / 2f
-            )
-            canvas.scale(s, s)
-            paint.color = color
-            val p = Path()
-            when (kind) {
-                0, 1 -> {
-                    p.moveTo(12f, 4f)
-                    p.lineTo(4f, 13f)
-                    p.lineTo(9f, 13f)
-                    p.lineTo(9f, 20f)
-                    p.lineTo(15f, 20f)
-                    p.lineTo(15f, 13f)
-                    p.lineTo(20f, 13f)
-                    p.close()
-                    paint.style = if (kind == 1) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
-                    canvas.drawPath(p, paint)
-                }
-                2 -> {
-                    p.moveTo(9f, 5f)
-                    p.lineTo(20f, 5f)
-                    p.lineTo(20f, 19f)
-                    p.lineTo(9f, 19f)
-                    p.lineTo(3f, 12f)
-                    p.close()
-                    paint.style = Paint.Style.STROKE
-                    canvas.drawPath(p, paint)
-                    canvas.drawLine(11.5f, 9.5f, 16.5f, 14.5f, paint)
-                    canvas.drawLine(16.5f, 9.5f, 11.5f, 14.5f, paint)
-                }
-                3 -> {
-                    p.moveTo(19f, 5f)
-                    p.lineTo(19f, 13f)
-                    p.lineTo(6f, 13f)
-                    p.moveTo(10f, 9f)
-                    p.lineTo(6f, 13f)
-                    p.lineTo(10f, 17f)
-                    paint.style = Paint.Style.STROKE
-                    canvas.drawPath(p, paint)
-                }
-                4 -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 2.3f
-                    canvas.drawCircle(10.5f, 10.5f, 6.5f, paint)
-                    canvas.drawLine(15.5f, 15.5f, 21f, 21f, paint)
-                }
-            }
-            canvas.restore()
-        }
-
-        override fun setAlpha(alpha: Int) {
-            paint.alpha = alpha
-        }
-
-        override fun setColorFilter(colorFilter: ColorFilter?) {
-            paint.colorFilter = colorFilter
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-    }
+    // লং প্রেসের ব্যবস্থা (LongPress.kt)
+    private val longPress by lazy { LongPress(this) }
 
     private class LetterKey(val main: TextView, val hint: TextView)
 
@@ -183,6 +53,7 @@ class MyKeyboardService : InputMethodService() {
     private var clipPanelView: View? = null
     private var clipPanel: ClipboardPanel? = null
     private var clipStore: ClipboardStore? = null
+    private var clipWatcher: ClipboardWatcher? = null
 
     // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট, 3 = ক্লিপবোর্ড
     private var panelState = 0
@@ -192,17 +63,6 @@ class MyKeyboardService : InputMethodService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
-
-    // লং প্রেস
-    private var longRunnable: Runnable? = null
-    private var longShown = false
-    private var touchCancelled = false
-    private var popup: PopupWindow? = null
-    private val popupCells = ArrayList<TextView>()
-    private var longOpts: List<String> = emptyList()
-    private var selIndex = 0
-    private var downRawX = 0f
-    private var longKeyW = 0
 
     private val deleteRunnable = object : Runnable {
         override fun run() {
@@ -219,51 +79,64 @@ class MyKeyboardService : InputMethodService() {
 
     private fun dp(v: Int) = (resources.displayMetrics.density * v + 0.5f).toInt()
 
-    private val keyH get() = dp(keyHeightDp)
+    private val keyH get() = dp(S.keyHeightDp)
 
-    private val iconColor = 0xFF374151.toInt()
-
-    // ---------- কপি ধরার ব্যবস্থা ----------
-
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (inPassword) return@OnPrimaryClipChangedListener
-        try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = cm.primaryClip
-            if (clip != null && clip.itemCount > 0) {
-                val t = clip.getItemAt(0).coerceToText(this)?.toString()
-                if (!t.isNullOrEmpty()) {
-                    clipStore?.add(t)
-                    clipPanel?.refresh()
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
+    // ---------- শুরু ও শেষ ----------
 
     override fun onCreate() {
         super.onCreate()
-        clipStore = ClipboardStore(this)
-        try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.addPrimaryClipChangedListener(clipListener)
-        } catch (_: Exception) {
-        }
+        val store = ClipboardStore(this)
+        clipStore = store
+        val watcher = ClipboardWatcher(
+            context = this,
+            store = store,
+            isBlocked = { inPassword },
+            onChanged = { clipPanel?.refresh() }
+        )
+        clipWatcher = watcher
+        watcher.start()
     }
 
     override fun onDestroy() {
-        try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.removePrimaryClipChangedListener(clipListener)
-        } catch (_: Exception) {
-        }
+        clipWatcher?.stop()
         super.onDestroy()
     }
 
+    // ---------- অক্ষর ও লং প্রেসের ঘর ----------
+
+    // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী): মেইনে = শিফটের অক্ষর, তারপর অতিরিক্ত
+    // শিফট মোডে = শুধু অতিরিক্ত
+    private fun longOptions(i: Int): List<String> {
+        val res = ArrayList<String>()
+        when (mode) {
+            0 -> {
+                if (upper[i] != lower[i]) res.add(upper[i])
+                layout.extraFor(i)?.let { res.add(it) }
+            }
+            1 -> layout.extraFor(i)?.let { res.add(it) }
+        }
+        return res
+    }
+
+    // কী-র কোণে হালকা লেখা
+    private fun hintFor(i: Int): String = when (mode) {
+        0 -> if (upper[i] != lower[i]) upper[i] else ""
+        1 -> layout.extraFor(i) ?: ""
+        else -> ""
+    }
+
+    private fun currentList(): List<String> = when (mode) {
+        1 -> upper
+        2 -> symbols
+        else -> lower
+    }
+
+    // ---------- কী বানানোর সাহায্যকারী ----------
+
     // একটা কী-র জায়গা: চওড়া = ভাগ, চারপাশে ফাঁকার অর্ধেক করে মার্জিন
     private fun cellLp(weight: Float): LinearLayout.LayoutParams {
-        val hm = dp(keyGapDp) / 2
-        val vm = dp(rowGapDp) / 2
+        val hm = dp(S.keyGapDp) / 2
+        val vm = dp(S.rowGapDp) / 2
         return LinearLayout.LayoutParams(0, keyH, weight).apply {
             setMargins(hm, vm, hm, vm)
         }
@@ -308,154 +181,22 @@ class MyKeyboardService : InputMethodService() {
     // খালি জায়গা (মাঝের সারির দুপাশে)
     private fun spacer(weight: Float): View {
         return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, keyH + dp(rowGapDp), weight)
+            layoutParams = LinearLayout.LayoutParams(0, keyH + dp(S.rowGapDp), weight)
         }
     }
 
-    private fun currentList(): List<String> = when (mode) {
-        1 -> upper
-        2 -> symbols
-        else -> lower
-    }
-
-    // ---------- লং প্রেসের ভাসমান বক্স (কী-র সমান মাপ) ----------
-
-    private fun showPopup(anchor: View, opts: List<String>) {
-        hidePopup()
-        popupCells.clear()
-        val cellW = anchor.width
-        val h = anchor.height
-        val box = LinearLayout(this).apply {
+    private fun row(keys: List<View>): LinearLayout {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFB0B7C3.toInt())
-            }
-        }
-        opts.forEach { o ->
-            val tv = TextView(this).apply {
-                text = o
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setTextColor(0xFF111827.toInt())
-                layoutParams = LinearLayout.LayoutParams(cellW, h)
-            }
-            popupCells.add(tv)
-            box.addView(tv)
-        }
-        val total = cellW * opts.size
-        val pw = PopupWindow(box, total, h)
-        pw.isClippingEnabled = false
-        pw.isTouchable = false
-        pw.elevation = dp(6).toFloat()
-
-        val loc = IntArray(2)
-        anchor.getLocationOnScreen(loc)
-        val screenW = resources.displayMetrics.widthPixels
-        var left = loc[0]
-        left = left.coerceAtMost(screenW - total - dp(2)).coerceAtLeast(dp(2))
-        val xoff = left - loc[0]
-        val yoff = -(anchor.height + h + dp(4))
-        try {
-            pw.showAsDropDown(anchor, xoff, yoff)
-            popup = pw
-        } catch (_: Exception) {
-            popup = null
+            keys.forEach { addView(it) }
         }
     }
 
-    private fun highlight(sel: Int) {
-        popupCells.forEachIndexed { idx, tv ->
-            tv.background = if (idx == sel) {
-                GradientDrawable().apply {
-                    cornerRadius = dp(6).toFloat()
-                    setColor(0xFFDBEAFE.toInt())
-                }
-            } else {
-                null
-            }
-        }
-    }
-
-    private fun hidePopup() {
-        try {
-            popup?.dismiss()
-        } catch (_: Exception) {
-        }
-        popup = null
-        popupCells.clear()
-    }
-
-    private fun cancelLong() {
-        longRunnable?.let { handler.removeCallbacks(it) }
-        longRunnable = null
-    }
-
-    private fun letterTouch(v: View, e: MotionEvent, i: Int) {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                v.parent?.requestDisallowInterceptTouchEvent(true)
-                v.isPressed = true
-                touchCancelled = false
-                longShown = false
-                downRawX = e.rawX
-                longKeyW = v.width
-                cancelLong()
-                val opts = longOptions(i)
-                if (opts.isNotEmpty()) {
-                    val r = Runnable {
-                        longShown = true
-                        longOpts = opts
-                        selIndex = 0
-                        showPopup(v, opts)
-                        highlight(0)
-                    }
-                    longRunnable = r
-                    handler.postDelayed(r, 350)
-                }
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (longShown) {
-                    val dx = e.rawX - downRawX
-                    val step = (longKeyW * 0.6f).coerceAtLeast(dp(16).toFloat())
-                    var sel = if (dx <= 0f) 0 else (dx / step).toInt()
-                    sel = sel.coerceAtMost(longOpts.size - 1)
-                    if (sel != selIndex) {
-                        selIndex = sel
-                        highlight(sel)
-                    }
-                } else if (!touchCancelled &&
-                    (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height)
-                ) {
-                    touchCancelled = true
-                    v.isPressed = false
-                    cancelLong()
-                }
-            }
-            MotionEvent.ACTION_UP -> {
-                v.isPressed = false
-                cancelLong()
-                if (!touchCancelled) {
-                    if (longShown) {
-                        hidePopup()
-                        type(longOpts[selIndex])
-                    } else {
-                        type(currentList()[i])
-                    }
-                    if (mode == 1) {
-                        mode = 0
-                        refreshKeys()
-                    }
-                }
-                longShown = false
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                v.isPressed = false
-                cancelLong()
-                hidePopup()
-                longShown = false
-            }
+    // শিফট চাপা থাকলে একটা অক্ষর লেখার পর ছেড়ে দেয়
+    private fun resetShift() {
+        if (mode == 1) {
+            mode = 0
+            refreshKeys()
         }
     }
 
@@ -493,14 +234,31 @@ class MyKeyboardService : InputMethodService() {
                 ).apply { setMargins(0, dp(2), dp(3), 0) }
             )
             setOnTouchListener { v, e ->
-                letterTouch(v, e, i)
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> longPress.down(v, e, longOptions(i))
+                    MotionEvent.ACTION_MOVE -> longPress.move(v, e)
+                    MotionEvent.ACTION_UP -> {
+                        when (val r = longPress.up(v)) {
+                            is LongResult.Pick -> {
+                                type(r.text)
+                                resetShift()
+                            }
+                            is LongResult.Tap -> {
+                                type(currentList()[i])
+                                resetShift()
+                            }
+                            is LongResult.Cancelled -> {}
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> longPress.cancel(v)
+                }
                 true
             }
         }
     }
 
     private fun deleteKey(weight: Float): ImageView {
-        return iconKey(2, weight) {}.apply {
+        return iconKey(IconKind.BACKSPACE, weight) {}.apply {
             setOnClickListener(null)
             setOnTouchListener { v, e ->
                 when (e.actionMasked) {
@@ -526,13 +284,6 @@ class MyKeyboardService : InputMethodService() {
                 }
                 true
             }
-        }
-    }
-
-    private fun row(keys: List<View>): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            keys.forEach { addView(it) }
         }
     }
 
@@ -579,38 +330,27 @@ class MyKeyboardService : InputMethodService() {
 
     // এন্টার কী-র আইকন: সার্চ বক্সে সার্চ, নইলে এন্টার
     private fun applyEnterIcon() {
-        enterKey?.setImageDrawable(IconDrawable(if (searchMode) 4 else 3, iconColor))
+        val kind = if (searchMode) IconKind.SEARCH else IconKind.ENTER
+        enterKey?.setImageDrawable(IconDrawable(kind, iconColor))
     }
 
-    // ইনপুট বক্সের ধরন দেখে ব্যবস্থা নেয়
+    // ইনপুট বক্সের ধরন দেখে ব্যবস্থা নেয় (InputInfo.kt)
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        val type = info?.inputType ?: 0
-        val cls = type and InputType.TYPE_MASK_CLASS
-        val variation = type and InputType.TYPE_MASK_VARIATION
+        val input = InputInfo.from(info)
 
-        // পাসওয়ার্ড ঘরে কপি জমানো হবে না
-        inPassword = (cls == InputType.TYPE_CLASS_TEXT && (
-            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-            )) || (cls == InputType.TYPE_CLASS_NUMBER &&
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-
-        // সার্চ বক্স কি না
-        val options = info?.imeOptions ?: 0
-        val action = options and EditorInfo.IME_MASK_ACTION
-        val noAction = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        searchMode = !noAction && action == EditorInfo.IME_ACTION_SEARCH
+        inPassword = input.isPassword
+        searchMode = input.isSearch
         applyEnterIcon()
 
-        // নাম্বার বা ফোনের ঘরে নিজে থেকে নাম্বার প্লেট
-        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
+        if (input.isNumberField) {
             openNumberPad(true)
         } else {
             closePanels()
         }
     }
+
+    // ---------- কিবোর্ড বানানো ----------
 
     override fun onCreateInputView(): View {
         letterKeys.clear()
@@ -624,23 +364,26 @@ class MyKeyboardService : InputMethodService() {
 
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
+            setPadding(
+                dp(S.sidePadDp), dp(S.topBottomPadDp),
+                dp(S.sidePadDp), dp(S.topBottomPadDp)
+            )
         }
 
         // সারি ১: ১২টা কী
-        keys.addView(row((0 until 12).map { letterKey(it, w1) }))
+        keys.addView(row((0 until 12).map { letterKey(it, S.w1) }))
 
         // সারি ২: ৯টা কী, দুপাশে ফাঁকা
         keys.addView(
             row(
-                listOf(spacer(w2Spacer)) +
-                    (12 until 21).map { letterKey(it, w2) } +
-                    listOf(spacer(w2Spacer))
+                listOf(spacer(S.w2Spacer)) +
+                    (12 until 21).map { letterKey(it, S.w2) } +
+                    listOf(spacer(S.w2Spacer))
             )
         )
 
         // সারি ৩: বামে শিফট, ৯টা কী, ডানে ব্যাকস্পেস
-        val shift = iconKey(0, w3Side) {
+        val shift = iconKey(IconKind.SHIFT, S.w3Side) {
             if (mode != 2) {
                 mode = if (mode == 1) 0 else 1
                 refreshKeys()
@@ -650,28 +393,30 @@ class MyKeyboardService : InputMethodService() {
         keys.addView(
             row(
                 listOf<View>(shift) +
-                    (21 until 30).map { letterKey(it, w3) } +
-                    deleteKey(w3Side)
+                    (21 until 30).map { letterKey(it, S.w3) } +
+                    deleteKey(S.w3Side)
             )
         )
 
         // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার (সার্চ বক্সে সার্চ আইকন)
-        val toggle = key("১২৩", w4Big) {
+        val toggle = key("১২৩", S.w4Big) {
             mode = if (mode == 2) 0 else 2
             refreshKeys()
         }
         modeKey = toggle
 
-        val enterBtn = iconKey(if (searchMode) 4 else 3, w4Big) { enter() }
+        val enterBtn = iconKey(
+            if (searchMode) IconKind.SEARCH else IconKind.ENTER, S.w4Big
+        ) { enter() }
         enterKey = enterBtn
 
         keys.addView(
             row(
                 listOf(
                     toggle,
-                    key(",", w4Small) { type(",") },
-                    key(layout.name, w4Space) { type(" ") },
-                    key("।", w4Small) { type("।") },
+                    key(",", S.w4Small) { type(",") },
+                    key(layout.name, S.w4Space) { type(" ") },
+                    key("।", S.w4Small) { type("।") },
                     enterBtn
                 )
             )
@@ -679,7 +424,7 @@ class MyKeyboardService : InputMethodService() {
         keysView = keys
 
         // প্যানেলগুলো (কিবোর্ডের সমান উচ্চতা)
-        val panelH = 4 * (keyHeightDp + rowGapDp) + 2 * topBottomPadDp
+        val panelH = S.panelHeightDp
 
         val panel = CursorPanel(this, panelH) { currentInputConnection }.build()
         panel.visibility = View.GONE
@@ -725,8 +470,7 @@ class MyKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopDelete()
-        cancelLong()
-        hidePopup()
+        longPress.dismiss()
         closePanels()
         super.onFinishInputView(finishingInput)
     }
@@ -738,44 +482,16 @@ class MyKeyboardService : InputMethodService() {
             k.hint.text = hintFor(i)
         }
         modeKey?.text = if (mode == 2) "অআ" else "১২৩"
-        shiftKey?.setImageDrawable(IconDrawable(if (mode == 1) 1 else 0, iconColor))
+        val kind = if (mode == 1) IconKind.SHIFT_FILLED else IconKind.SHIFT
+        shiftKey?.setImageDrawable(IconDrawable(kind, iconColor))
     }
 
-    // ---------- র‍্য (র + ZWJ + য-ফলা) অটো নিয়ম ----------
+    // ---------- লেখা, মোছা, এন্টার ----------
 
-    private fun isBengaliChar(c: Char): Boolean =
-        c in '\u0980'..'\u09FF' || c == '\u200D' || c == '\u200C'
-
-    // কার্সরের ঠিক আগে শব্দের শুরুর "র" আছে কি না
-    private fun endsWithWordStartRo(): Boolean {
-        val before = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() ?: return false
-        if (before.isEmpty() || before.last() != 'র') return false
-        return before.length == 1 || !isBengaliChar(before[before.length - 2])
-    }
-
-    // কার্সরের ঠিক আগে শব্দের শুরুর "র্" (র + হসন্ত) আছে কি না
-    private fun endsWithWordStartRoHasanta(): Boolean {
-        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: return false
-        if (before.length < 2 || before.last() != '্' || before[before.length - 2] != 'র') {
-            return false
-        }
-        return before.length == 2 || !isBengaliChar(before[before.length - 3])
-    }
-
+    // লেখার নিয়ম TextRules.kt-তে (যেমন র‍্য-এর অটো ZWJ)
     private fun type(s: String) {
         val ic = currentInputConnection ?: return
-        try {
-            if (s == "্য" && endsWithWordStartRo()) {
-                ic.commitText("্\u200Dয", 1)
-                return
-            }
-            if (s == "য" && endsWithWordStartRoHasanta()) {
-                ic.commitText("\u200Dয", 1)
-                return
-            }
-        } catch (_: Exception) {
-        }
-        ic.commitText(s, 1)
+        ic.commitText(TextRules.apply(ic, s), 1)
     }
 
     private fun deleteOne() {
