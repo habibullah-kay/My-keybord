@@ -18,6 +18,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".MyKeyboardService"
             android:label="My Keyboard"
