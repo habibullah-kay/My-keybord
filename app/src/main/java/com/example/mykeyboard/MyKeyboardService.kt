@@ -11,11 +11,13 @@ import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -177,10 +179,15 @@ class MyKeyboardService : InputMethodService() {
     private var modeKey: Button? = null
     private var shiftKey: ImageView? = null
 
-    // কিবোর্ড ও কার্সর প্যানেল
+    // কিবোর্ড, কার্সর প্যানেল ও নাম্বার প্লেট
+    private var suggestionBar: SuggestionBar? = null
     private var keysView: View? = null
     private var cursorPanelView: View? = null
-    private var panelOpen = false
+    private var numberPadView: View? = null
+    private var numberPad: NumberPad? = null
+
+    // 0 = কিবোর্ড, 1 = কার্সর প্যানেল, 2 = নাম্বার প্লেট
+    private var panelState = 0
 
     private val handler = Handler(Looper.getMainLooper())
     private var deleting = false
@@ -491,32 +498,61 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    // ---------- ওপরের বার ও প্যানেল ----------
+
     // ওপরের বারের আইকনে চাপলে
     private fun onBarKey(kind: Int) {
         when (kind) {
-            SuggestionBar.CURSOR -> toggleCursorPanel()
+            SuggestionBar.CURSOR -> {
+                if (panelState == 1) closePanels() else openCursorPanel()
+            }
+            SuggestionBar.NUMBERS -> {
+                if (panelState == 2) closePanels() else openNumberPad(false)
+            }
         }
     }
 
-    private fun toggleCursorPanel() {
-        panelOpen = !panelOpen
-        keysView?.visibility = if (panelOpen) View.GONE else View.VISIBLE
-        cursorPanelView?.visibility = if (panelOpen) View.VISIBLE else View.GONE
+    private fun showOnly(state: Int) {
+        panelState = state
+        keysView?.visibility = if (state == 0) View.VISIBLE else View.GONE
+        cursorPanelView?.visibility = if (state == 1) View.VISIBLE else View.GONE
+        numberPadView?.visibility = if (state == 2) View.VISIBLE else View.GONE
+        suggestionBar?.setActive(SuggestionBar.NUMBERS, state == 2)
     }
 
-    private fun closeCursorPanel() {
-        panelOpen = false
-        keysView?.visibility = View.VISIBLE
-        cursorPanelView?.visibility = View.GONE
+    private fun openCursorPanel() {
+        showOnly(1)
+    }
+
+    private fun openNumberPad(english: Boolean) {
+        numberPad?.setEnglish(english)
+        showOnly(2)
+    }
+
+    private fun closePanels() {
+        showOnly(0)
+    }
+
+    // ইনপুট বক্স নাম্বার/ফোন ধরনের হলে নিজে থেকে নাম্বার প্লেট
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
+            openNumberPad(true)
+        } else {
+            closePanels()
+        }
     }
 
     override fun onCreateInputView(): View {
         letterKeys.clear()
         mode = 0
-        panelOpen = false
+        panelState = 0
 
         // ওপরের আইকন বার
-        val bar = SuggestionBar(this) { kind -> onBarKey(kind) }.build()
+        val sb = SuggestionBar(this) { kind -> onBarKey(kind) }
+        suggestionBar = sb
+        val bar = sb.build()
 
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -571,11 +607,25 @@ class MyKeyboardService : InputMethodService() {
         )
         keysView = keys
 
-        // কার্সর প্যানেল (কিবোর্ডের সমান উচ্চতা)
+        // কার্সর প্যানেল ও নাম্বার প্লেট (কিবোর্ডের সমান উচ্চতা)
         val panelH = 4 * (keyHeightDp + rowGapDp) + 2 * topBottomPadDp
+
         val panel = CursorPanel(this, panelH) { currentInputConnection }.build()
         panel.visibility = View.GONE
         cursorPanelView = panel
+
+        val pad = NumberPad(
+            context = this,
+            heightDp = panelH,
+            onType = { s -> type(s) },
+            onDelete = { deleteOne() },
+            onEnter = { enter() },
+            onLetters = { closePanels() }
+        )
+        numberPad = pad
+        val padView = pad.build()
+        padView.visibility = View.GONE
+        numberPadView = padView
 
         // বার + কিবোর্ড/প্যানেল একসাথে
         return LinearLayout(this).apply {
@@ -584,6 +634,7 @@ class MyKeyboardService : InputMethodService() {
             addView(bar)
             addView(keys)
             addView(panel)
+            addView(padView)
         }
     }
 
@@ -591,7 +642,7 @@ class MyKeyboardService : InputMethodService() {
         stopDelete()
         cancelLong()
         hidePopup()
-        closeCursorPanel()
+        closePanels()
         super.onFinishInputView(finishingInput)
     }
 
