@@ -651,6 +651,8 @@ class MyKeyboardService : InputMethodService() {
         longPress.dismiss()
         spaceSwipe.dismiss()
         closePanels()
+        // পাসওয়ার্ড ঘর ছাড়ার পর কপি ধরা আবার চালু হয়
+        inPassword = false
         super.onFinishInputView(finishingInput)
     }
 
@@ -678,14 +680,17 @@ class MyKeyboardService : InputMethodService() {
         ic.commitText(TextRules.apply(ic, s), 1)
     }
 
+    // মোছা: সাধারণ অক্ষর একটা একটা, ইমোজি পুরোটা একবারে (TextRules.kt)
     private fun deleteOne() {
         val ic = currentInputConnection ?: return
         val sel = ic.getSelectedText(0)
         if (sel != null && sel.isNotEmpty()) {
             ic.commitText("", 1)
-        } else {
-            ic.deleteSurroundingText(1, 0)
+            return
         }
+        val before = ic.getTextBeforeCursor(32, 0)
+        val n = if (before == null) 1 else TextRules.backspaceLength(before)
+        ic.deleteSurroundingText(n.coerceAtLeast(1), 0)
     }
 
     // সার্চ বক্সে সার্চ চালায়, নইলে এন্টার দেয়
