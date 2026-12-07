@@ -26,9 +26,9 @@ class ClipboardPanel(
     // =====================================================
     //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val rightWidthDp = 96          // ডানের ট্যাব কলামের চওড়া
-    private val tabHeightDp = 44           // একটা ট্যাবের উচ্চতা
-    private val tabTextSize = 13f          // ট্যাবের লেখার সাইজ
+    private val rightWidthDp = 84          // ডানের ট্যাব কলামের চওড়া
+    private val tabHeightDp = 32           // একটা ট্যাবের উচ্চতা
+    private val tabTextSize = 12f          // ট্যাবের লেখার সাইজ
     private val itemTextSize = 14f         // বক্সের লেখার সাইজ
     private val itemCornerDp = 12          // বক্সের কোণের গোল
     private val itemGapDp = 4              // দুই বক্সের মাঝের ফাঁক
@@ -155,7 +155,6 @@ class ClipboardPanel(
                 }
             }
             box.addView(tv)
-            box.addView(divider())
         }
 
         addTab("Recent", ClipPlace.Recent, null)
@@ -170,7 +169,6 @@ class ClipboardPanel(
             rightScroll?.post { rightScroll?.fullScroll(View.FOCUS_DOWN) }
         }
         box.addView(create)
-        box.addView(divider())
 
         restyleTabs()
     }
@@ -615,13 +613,10 @@ class ClipboardPanel(
         rcol.addView(rs)
 
         // Open Note ও Settings: নিচে স্থির, স্ক্রল হয় না, এখন কোনো কাজ নেই
-        rcol.addView(divider())
         rcol.addView(makeTab("Open Note"))
-        rcol.addView(divider())
         rcol.addView(makeTab("Settings"))
 
         content.addView(ls)
-        content.addView(line)
         content.addView(rcol)
         r.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
 
