@@ -41,8 +41,13 @@ class ClipboardStore(context: Context) {
     private var nextId = 1L
     private var nextFolderNo = 1
 
-    private val maxRecent = 50       // Recent-এ সর্বোচ্চ কয়টা লেখা থাকবে
-    private val maxLength = 5000     // এর চেয়ে লম্বা লেখা জমবে না
+    // =====================================================
+    //  সীমা (এখানের সংখ্যা বদলে ঠিক করুন)
+    // =====================================================
+    private val maxRecent = 50            // Recent-এ সর্বোচ্চ কয়টা লেখা থাকবে
+    private val maxLength = 300_000       // একটা লেখা সর্বোচ্চ কত অক্ষরের হবে (বড় কোডও জমবে)
+    private val maxRecentChars = 1_000_000 // Recent-এর সব লেখা মিলিয়ে সর্বোচ্চ কত অক্ষর
+    // =====================================================
 
     init {
         load()
@@ -137,9 +142,16 @@ class ClipboardStore(context: Context) {
 
     // ---------- ভেতরের কাজ ----------
 
-    // Recent সীমার বেশি হলে সবচেয়ে পুরনোগুলো বাদ দেয়
+    // Recent সীমার বেশি হলে (সংখ্যায় বা মোট অক্ষরে) সবচেয়ে পুরনোগুলো বাদ দেয়
     private fun trimRecent() {
-        while (entries.count { !it.pinned && it.folderId == 0L } > maxRecent) {
+        fun recentCount() = entries.count { !it.pinned && it.folderId == 0L }
+        fun recentChars() = entries
+            .filter { !it.pinned && it.folderId == 0L }
+            .sumOf { it.text.length }
+
+        while (recentCount() > 1 &&
+            (recentCount() > maxRecent || recentChars() > maxRecentChars)
+        ) {
             val idx = entries.indexOfLast { !it.pinned && it.folderId == 0L }
             if (idx < 0) break
             entries.removeAt(idx)
