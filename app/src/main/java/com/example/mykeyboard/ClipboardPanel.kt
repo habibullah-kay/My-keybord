@@ -3,311 +3,629 @@ package com.example.mykeyboard
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import org.json.JSONArray
-import org.json.JSONObject
-
-// তালিকার একটা লেখা
-class ClipItem(val text: String, val pinned: Boolean)
-
-// কপি করা লেখার তালিকা (ফোনে জমা থাকে)
-class ClipboardStore(context: Context) {
-
-    private class Entry(val text: String, var pinned: Boolean)
-
-    private val prefs = context.getSharedPreferences("clip_history", Context.MODE_PRIVATE)
-    private val entries = ArrayList<Entry>()   // নতুনটা আগে
-
-    private val maxUnpinned = 30     // পিন ছাড়া সর্বোচ্চ কয়টা লেখা জমবে
-    private val maxPinned = 20       // সর্বোচ্চ কয়টা পিন করা যাবে
-    private val maxLength = 5000     // এর চেয়ে লম্বা লেখা জমবে না
-
-    init {
-        load()
-    }
-
-    // পিন করাগুলো আগে, তারপর বাকিগুলো (নতুন থেকে পুরনো)
-    fun all(): List<ClipItem> {
-        val pinned = entries.filter { it.pinned }
-        val others = entries.filter { !it.pinned }
-        return (pinned + others).map { ClipItem(it.text, it.pinned) }
-    }
-
-    fun contains(text: String): Boolean {
-        val t = text.trim()
-        return entries.any { it.text == t }
-    }
-
-    // নতুন কপি যোগ করে (আগে থাকলে ওপরে তোলে)
-    fun add(text: String) {
-        val t = text.trim()
-        if (t.isEmpty() || t.length > maxLength) return
-        val existing = entries.firstOrNull { it.text == t }
-        if (existing != null) {
-            entries.remove(existing)
-            entries.add(0, existing)
-        } else {
-            entries.add(0, Entry(t, false))
-        }
-        trimExtra()
-        save()
-    }
-
-    fun remove(text: String) {
-        entries.removeAll { it.text == text }
-        save()
-    }
-
-    // পিন করে বা পিন খোলে
-    fun togglePin(text: String) {
-        val e = entries.firstOrNull { it.text == text } ?: return
-        if (!e.pinned && entries.count { it.pinned } >= maxPinned) return
-        e.pinned = !e.pinned
-        trimExtra()
-        save()
-    }
-
-    // পিন করা বাদে সব মোছে
-    fun clearUnpinned() {
-        entries.removeAll { !it.pinned }
-        save()
-    }
-
-    // পিন ছাড়া লেখা সীমার বেশি হলে সবচেয়ে পুরনোগুলো বাদ দেয়
-    private fun trimExtra() {
-        while (entries.count { !it.pinned } > maxUnpinned) {
-            val idx = entries.indexOfLast { !it.pinned }
-            if (idx < 0) break
-            entries.removeAt(idx)
-        }
-    }
-
-    private fun load() {
-        try {
-            val raw = prefs.getString("items2", null)
-            if (raw != null) {
-                val arr = JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    entries.add(Entry(o.getString("t"), o.optBoolean("p", false)))
-                }
-            } else {
-                // আগের সংস্করণের তালিকা থাকলে সেটা নিয়ে আসে
-                val old = JSONArray(prefs.getString("items", "[]"))
-                for (i in 0 until old.length()) entries.add(Entry(old.getString(i), false))
-            }
-        } catch (_: Exception) {
-            entries.clear()
-        }
-    }
-
-    private fun save() {
-        val arr = JSONArray()
-        entries.forEach {
-            arr.put(JSONObject().put("t", it.text).put("p", it.pinned))
-        }
-        prefs.edit().putString("items2", arr.toString()).apply()
-    }
-}
 
 class ClipboardPanel(
     private val context: Context,
     private val heightDp: Int,
     private val store: ClipboardStore,
     private val onPaste: (String) -> Unit,
-    private val onBack: () -> Unit
+    private val onBack: () -> Unit       // এখন ব্যবহার হয় না: ওপরের ক্লিপবোর্ড আইকন চাপলেই ফেরে
 ) {
 
     // =====================================================
     //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val sidePadDp = 8         // দুপাশের জায়গা
-    private val topBottomPadDp = 6    // ওপর-নিচের জায়গা
-    private val headerHeightDp = 40   // ওপরের সারির উচ্চতা
-    private val itemGapDp = 6         // দুই লেখার মাঝের ফাঁক
-    private val cornerDp = 10         // কোণের গোল
-    private val itemTextSize = 15f    // লেখার সাইজ
-    private val whiteKey = 0xFFFFFFFF.toInt()
-    private val pinnedKey = 0xFFFEF9C3.toInt()   // পিন করা লেখার ব্যাকগ্রাউন্ড (হালকা হলুদ)
-    private val grayKey = 0xFFD1D5DB.toInt()
-    private val textColor = 0xFF111827.toInt()
-    private val hintColor = 0xFF6B7280.toInt()
+    private val rightWidthDp = 96          // ডানের ট্যাব কলামের চওড়া
+    private val tabHeightDp = 44           // একটা ট্যাবের উচ্চতা
+    private val tabTextSize = 13f          // ট্যাবের লেখার সাইজ
+    private val itemTextSize = 14f         // বক্সের লেখার সাইজ
+    private val itemCornerDp = 12          // বক্সের কোণের গোল
+    private val itemGapDp = 4              // দুই বক্সের মাঝের ফাঁক
+    private val maxShownChars = 300        // বক্সে সর্বোচ্চ কত অক্ষর দেখাবে
+    private val selectedBg = 0xFFD6DAE0.toInt()   // বাছা ট্যাবের রং (হালকা ছাই)
+    private val hoverBg = 0xFFBFC6CF.toInt()      // টানার সময় আঙুল যে ট্যাবের ওপরে তার রং
+    private val lineColor = 0xFFFFFFFF.toInt()    // দাগের রং
+    private val outlineColor = 0xFF1F2937.toInt() // বক্সের আউটলাইন
+    private val textColor = 0xFF334155.toInt()
+    private val hintColor = 0xFF94A3B8.toInt()
     // =====================================================
 
-    private var listBox: LinearLayout? = null
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    // এখন কোন ট্যাব খোলা
+    private var current: ClipPlace = ClipPlace.Recent
+
+    private var root: FrameLayout? = null
+    private var leftBox: LinearLayout? = null
+    private var leftScroll: ScrollView? = null
+    private var tabBox: LinearLayout? = null
+    private var rightScroll: ScrollView? = null
+
+    // লেখা ছাড়ার জায়গা হতে পারে এমন ট্যাবগুলো (Recent, Pinned, ফোল্ডার)
+    private val tabViews = ArrayList<Pair<TextView, ClipPlace>>()
+
+    // টানাটানি
+    private var dragging = false
+    private var dragItem: ClipItem? = null
+    private var ghost: TextView? = null
+    private var hover: TextView? = null
+    private var lastX = 0f
+    private var lastY = 0f
+    private var pendingRefresh = false
+
+    // ফোল্ডারের মেনু ও নিশ্চিত করার পর্দা
+    private var menuLayer: FrameLayout? = null
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
-    private fun bg(normal: Int): StateListDrawable {
-        fun shape(color: Int) = GradientDrawable().apply {
-            cornerRadius = dp(cornerDp).toFloat()
-            setColor(color)
+    private fun same(a: ClipPlace, b: ClipPlace): Boolean = when {
+        a is ClipPlace.Recent && b is ClipPlace.Recent -> true
+        a is ClipPlace.Pinned && b is ClipPlace.Pinned -> true
+        a is ClipPlace.Folder && b is ClipPlace.Folder -> a.id == b.id
+        else -> false
+    }
+
+    // ---------- রং ও আকার ----------
+
+    private fun outlineBg(): StateListDrawable {
+        fun shape(fill: Int) = GradientDrawable().apply {
+            cornerRadius = dp(itemCornerDp).toFloat()
+            setColor(fill)
+            setStroke(dp(1), outlineColor)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
-            addState(intArrayOf(), shape(normal))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(selectedBg))
+            addState(intArrayOf(), shape(0x00000000))
         }
     }
 
-    private fun headerButton(label: String): TextView {
-        return TextView(context).apply {
-            text = label
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(textColor)
-            background = bg(grayKey)
-            setPadding(dp(14), 0, dp(14), 0)
-            isClickable = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+    private fun cardBg(): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(10).toFloat()
+        setColor(0xFFFFFFFF.toInt())
+        setStroke(dp(1), 0xFFB0B7C3.toInt())
+    }
+
+    private fun divider(): View = View(context).apply {
+        setBackgroundColor(lineColor)
+        layoutParams = LinearLayout.LayoutParams(MATCH, dp(1))
+    }
+
+    private fun makeTab(label: String): TextView = TextView(context).apply {
+        text = label
+        textSize = tabTextSize
+        gravity = Gravity.CENTER
+        setTextColor(textColor)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(4), 0, dp(4), 0)
+        isClickable = true
+        layoutParams = LinearLayout.LayoutParams(MATCH, dp(tabHeightDp))
+    }
+
+    // ---------- ট্যাব (ডানের তালিকা) ----------
+
+    private fun styleTab(tv: TextView, place: ClipPlace) {
+        val bg = when {
+            tv === hover -> hoverBg
+            same(place, current) -> selectedBg
+            else -> 0
+        }
+        tv.setBackgroundColor(bg)
+    }
+
+    private fun restyleTabs() {
+        tabViews.forEach { styleTab(it.first, it.second) }
+    }
+
+    private fun select(place: ClipPlace) {
+        current = place
+        restyleTabs()
+        buildItems()
+        leftScroll?.scrollTo(0, 0)
+    }
+
+    private fun buildTabs() {
+        val box = tabBox ?: return
+        box.removeAllViews()
+        tabViews.clear()
+        hover = null
+
+        fun addTab(label: String, place: ClipPlace, folder: ClipFolder?) {
+            val tv = makeTab(label)
+            tabViews.add(tv to place)
+            tv.setOnClickListener { select(place) }
+            if (folder != null) {
+                tv.setOnLongClickListener {
+                    showFolderMenu(tv, folder)
+                    true
+                }
+            }
+            box.addView(tv)
+            box.addView(divider())
+        }
+
+        addTab("Recent", ClipPlace.Recent, null)
+        addTab("Pinned", ClipPlace.Pinned, null)
+        store.folders().forEach { addTab(it.name, ClipPlace.Folder(it.id), it) }
+
+        // Create Folder: চাপলে নতুন ফোল্ডার এর ঠিক ওপরে বসে
+        val create = makeTab("Create Folder")
+        create.setOnClickListener {
+            store.createFolder()
+            buildTabs()
+            rightScroll?.post { rightScroll?.fullScroll(View.FOCUS_DOWN) }
+        }
+        box.addView(create)
+        box.addView(divider())
+
+        restyleTabs()
+    }
+
+    // ---------- বামের লেখার তালিকা ----------
+
+    private fun buildItems() {
+        val box = leftBox ?: return
+        box.removeAllViews()
+        val items = store.items(current)
+
+        if (items.isEmpty()) {
+            box.addView(
+                TextView(context).apply {
+                    text = "Nothing here yet"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(hintColor)
+                    layoutParams = LinearLayout.LayoutParams(MATCH, dp(90))
+                }
+            )
+            return
+        }
+
+        val gap = dp(itemGapDp)
+        items.chunked(2).forEach { pair ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(MATCH, WRAP)
+            }
+            pair.forEach { item ->
+                val cell = itemCell(item)
+                cell.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+                    .apply { setMargins(gap, gap, gap, gap) }
+                row.addView(cell)
+            }
+            if (pair.size == 1) {
+                row.addView(
+                    View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                            .apply { setMargins(gap, gap, gap, gap) }
+                    }
+                )
+            }
+            box.addView(row)
         }
     }
 
-    // একটা লেখার সারি: লেখা | পিন | মোছা
-    private fun itemRow(item: ClipItem): View {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = bg(if (item.pinned) pinnedKey else whiteKey)
+    private fun itemCell(item: ClipItem): View {
+        val cell = FrameLayout(context).apply {
+            background = outlineBg()
             isClickable = true
             setOnClickListener { onPaste(item.text) }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 0, 0, dp(itemGapDp)) }
-            setPadding(dp(12), dp(10), dp(4), dp(10))
         }
 
-        row.addView(
+        // লেখা (সর্বোচ্চ ৩ লাইন)
+        cell.addView(
             TextView(context).apply {
-                text = item.text
+                text = item.text.take(maxShownChars)
                 textSize = itemTextSize
                 setTextColor(textColor)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
+                setPadding(dp(12), dp(20), dp(10), dp(10))
+            },
+            FrameLayout.LayoutParams(MATCH, WRAP)
         )
 
-        // পিন বাটন: পিন করা থাকলে স্পষ্ট, নইলে ঝাপসা
-        row.addView(
-            TextView(context).apply {
-                text = "📌"
-                textSize = 17f
-                gravity = Gravity.CENTER
-                alpha = if (item.pinned) 1f else 0.3f
-                isClickable = true
-                setOnClickListener {
-                    store.togglePin(item.text)
-                    refresh()
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(36))
-            }
-        )
-
-        row.addView(
+        // বামে ওপরে ছোট ✕ (চাপলে মুছে যায়)
+        cell.addView(
             TextView(context).apply {
                 text = "✕"
-                textSize = 16f
+                textSize = 11f
                 gravity = Gravity.CENTER
                 setTextColor(hintColor)
                 isClickable = true
                 setOnClickListener {
-                    store.remove(item.text)
-                    refresh()
+                    store.remove(item.id)
+                    buildItems()
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(36))
-            }
+            },
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START)
+                .apply { setMargins(dp(3), dp(1), 0, 0) }
         )
-        return row
-    }
 
-    // তালিকা নতুন করে সাজায়
-    fun refresh() {
-        val box = listBox ?: return
-        box.removeAllViews()
-        val all = store.all()
-        if (all.isEmpty()) {
-            box.addView(
-                TextView(context).apply {
-                    text = "এখনো কিছু কপি করা হয়নি"
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-                    setTextColor(hintColor)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(80)
-                    )
+        // চেপে ধরলে টানা শুরু
+        cell.setOnLongClickListener {
+            startDrag(cell, item)
+            true
+        }
+
+        // টানার সময় নড়াচড়া ও ছাড়া
+        cell.setOnTouchListener { v, e ->
+            lastX = e.rawX
+            lastY = e.rawY
+            if (dragging && dragItem === item) {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> moveDrag(e.rawX, e.rawY)
+                    MotionEvent.ACTION_UP -> {
+                        v.isPressed = false
+                        endDrag(e.rawX, e.rawY, true)
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        endDrag(e.rawX, e.rawY, false)
+                    }
                 }
-            )
-        } else {
-            all.forEach { box.addView(itemRow(it)) }
+                true
+            } else {
+                false
+            }
+        }
+        return cell
+    }
+
+    // ---------- টানাটানি (ড্র্যাগ) ----------
+
+    private fun startDrag(cell: View, item: ClipItem) {
+        val r = root ?: return
+        dragging = true
+        dragItem = item
+        pendingRefresh = false
+        cell.parent?.requestDisallowInterceptTouchEvent(true)
+        cell.alpha = 0.35f
+
+        val g = TextView(context).apply {
+            text = item.text.take(80).replace('\n', ' ')
+            textSize = 13f
+            setTextColor(textColor)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = cardBg()
+            alpha = 0.95f
+            elevation = dp(8).toFloat()
+        }
+        r.addView(g, FrameLayout.LayoutParams(dp(150), dp(48)))
+        ghost = g
+
+        positionGhost(lastX, lastY)
+        updateHover(lastX, lastY)
+        handler.post(autoScroll)
+    }
+
+    private fun positionGhost(x: Float, y: Float) {
+        val g = ghost ?: return
+        val r = root ?: return
+        val loc = IntArray(2)
+        r.getLocationOnScreen(loc)
+        val w = dp(150)
+        val h = dp(48)
+        val tx = (x - loc[0] - w / 2f).coerceIn(0f, (r.width - w).coerceAtLeast(0).toFloat())
+        val ty = (y - loc[1] - h - dp(10)).coerceAtLeast(0f)
+        g.translationX = tx
+        g.translationY = ty
+    }
+
+    private fun moveDrag(x: Float, y: Float) {
+        positionGhost(x, y)
+        updateHover(x, y)
+    }
+
+    // আঙুলের নিচে কোন ট্যাব আছে
+    private fun findTarget(x: Float, y: Float): Pair<TextView, ClipPlace>? {
+        val rs = rightScroll ?: return null
+        val sl = IntArray(2)
+        rs.getLocationOnScreen(sl)
+        if (x < sl[0] || x > sl[0] + rs.width || y < sl[1] || y > sl[1] + rs.height) return null
+
+        val loc = IntArray(2)
+        for (p in tabViews) {
+            p.first.getLocationOnScreen(loc)
+            if (x >= loc[0] && x <= loc[0] + p.first.width &&
+                y >= loc[1] && y <= loc[1] + p.first.height
+            ) return p
+        }
+        return null
+    }
+
+    private fun updateHover(x: Float, y: Float) {
+        val newHover = findTarget(x, y)?.first
+        if (newHover !== hover) {
+            hover = newHover
+            restyleTabs()
         }
     }
 
-    fun build(): View {
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(heightDp)
-            )
+    // টানার সময় আঙুল ডানের তালিকার ওপর-নিচ কিনারায় গেলে তালিকা নিজে স্ক্রল হয়
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            if (!dragging) return
+            val rs = rightScroll
+            if (rs != null) {
+                val loc = IntArray(2)
+                rs.getLocationOnScreen(loc)
+                val top = loc[1]
+                val bottom = top + rs.height
+                val edge = dp(26)
+                if (lastX >= loc[0] && lastX <= loc[0] + rs.width) {
+                    if (lastY < top + edge) {
+                        rs.scrollBy(0, -dp(6))
+                    } else if (lastY > bottom - edge) {
+                        rs.scrollBy(0, dp(6))
+                    }
+                }
+                updateHover(lastX, lastY)
+            }
+            handler.postDelayed(this, 16)
+        }
+    }
+
+    private fun endDrag(x: Float, y: Float, drop: Boolean) {
+        if (!dragging) return
+        handler.removeCallbacks(autoScroll)
+        val target = if (drop) findTarget(x, y) else null
+        val item = dragItem
+        dragging = false
+        dragItem = null
+        ghost?.let { root?.removeView(it) }
+        ghost = null
+        hover = null
+
+        if (item != null && target != null && !same(target.second, current)) {
+            store.moveTo(item.id, target.second)
         }
 
-        // ওপরের সারি: নাম | সব মুছুন (পিন করা থাকে) | কখগ
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(headerHeightDp)
-            )
+        if (pendingRefresh) {
+            pendingRefresh = false
+            refresh()
+        } else {
+            restyleTabs()
+            buildItems()
         }
-        header.addView(
+    }
+
+    // ---------- ফোল্ডারের মেনু ও মোছার নিশ্চিতকরণ ----------
+
+    private fun dismissMenu() {
+        menuLayer?.let { root?.removeView(it) }
+        menuLayer = null
+    }
+
+    private fun newLayer(): FrameLayout {
+        dismissMenu()
+        val layer = FrameLayout(context).apply {
+            setBackgroundColor(0x33000000)
+            isClickable = true
+            setOnClickListener { dismissMenu() }
+        }
+        root?.addView(layer, FrameLayout.LayoutParams(MATCH, MATCH))
+        menuLayer = layer
+        return layer
+    }
+
+    private fun menuItem(label: String, enabled: Boolean, onClick: () -> Unit): TextView {
+        return TextView(context).apply {
+            text = label
+            textSize = 15f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(if (enabled) textColor else hintColor)
+            setPadding(dp(16), 0, dp(16), 0)
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(42))
+            if (enabled) setOnClickListener { onClick() }
+        }
+    }
+
+    // ফোল্ডার চেপে ধরলে: Move up, Move down, Delete
+    private fun showFolderMenu(tab: View, folder: ClipFolder) {
+        val r = root ?: return
+        val list = store.folders()
+        val idx = list.indexOfFirst { it.id == folder.id }
+        val layer = newLayer()
+
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg()
+            elevation = dp(8).toFloat()
+        }
+        card.addView(menuItem("Move up", idx > 0) {
+            store.moveFolder(folder.id, -1)
+            dismissMenu()
+            buildTabs()
+        })
+        card.addView(menuItem("Move down", idx in 0 until list.size - 1) {
+            store.moveFolder(folder.id, 1)
+            dismissMenu()
+            buildTabs()
+        })
+        card.addView(menuItem("Delete", true) {
+            showDeleteConfirm(folder)
+        })
+
+        val cardW = dp(150)
+        val cardH = dp(42) * 3
+        val rl = IntArray(2)
+        r.getLocationOnScreen(rl)
+        val tl = IntArray(2)
+        tab.getLocationOnScreen(tl)
+
+        val left = (r.width - dp(rightWidthDp) - cardW - dp(6)).coerceAtLeast(0)
+        val top = (tl[1] - rl[1]).coerceIn(0, (r.height - cardH).coerceAtLeast(0))
+        layer.addView(
+            card,
+            FrameLayout.LayoutParams(cardW, WRAP, Gravity.TOP or Gravity.START)
+                .apply { setMargins(left, top, 0, 0) }
+        )
+    }
+
+    // মোছার আগে নিশ্চিত করার প্রশ্ন
+    private fun showDeleteConfirm(folder: ClipFolder) {
+        val layer = newLayer()
+
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg()
+            elevation = dp(8).toFloat()
+            setPadding(dp(16), dp(14), dp(16), dp(8))
+            isClickable = true
+        }
+        card.addView(
             TextView(context).apply {
-                text = "ক্লিপবোর্ড"
+                text = "Delete folder?"
                 textSize = 16f
                 setTextColor(textColor)
-                setPadding(dp(4), 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                isFakeBoldText = true
             }
         )
-        val clearBtn = headerButton("সব মুছুন").apply {
-            setOnClickListener {
-                store.clearUnpinned()
-                refresh()
+        card.addView(
+            TextView(context).apply {
+                text = "\"${folder.name}\" will be deleted. Items inside move to Recent."
+                textSize = 13f
+                setTextColor(hintColor)
+                setPadding(0, dp(6), 0, dp(10))
             }
-        }
-        val backBtn = headerButton("কখগ").apply {
-            setOnClickListener { onBack() }
-        }
-        header.addView(clearBtn)
-        header.addView(backBtn)
-        root.addView(header)
+        )
 
-        // নিচে স্ক্রল করা তালিকা
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+        val buttons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
         }
-        listBox = box
-        val scroll = ScrollView(context).apply {
+        buttons.addView(
+            TextView(context).apply {
+                text = "Cancel"
+                textSize = 15f
+                setTextColor(textColor)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true
+                setOnClickListener { dismissMenu() }
+            }
+        )
+        buttons.addView(
+            TextView(context).apply {
+                text = "Delete"
+                textSize = 15f
+                setTextColor(0xFFDC2626.toInt())
+                isFakeBoldText = true
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true
+                setOnClickListener {
+                    store.deleteFolder(folder.id)
+                    if (current is ClipPlace.Folder &&
+                        (current as ClipPlace.Folder).id == folder.id
+                    ) {
+                        current = ClipPlace.Recent
+                    }
+                    dismissMenu()
+                    refresh()
+                }
+            }
+        )
+        card.addView(buttons)
+
+        layer.addView(
+            card,
+            FrameLayout.LayoutParams(dp(260), WRAP, Gravity.CENTER)
+        )
+    }
+
+    // ---------- বাইরে থেকে ডাকা কাজ ----------
+
+    // তালিকা নতুন করে সাজায় (নতুন কপি এলে বা প্যানেল খুললে)
+    fun refresh() {
+        if (dragging) {
+            pendingRefresh = true
+            return
+        }
+        // বাছা ফোল্ডার মুছে গিয়ে থাকলে Recent-এ ফেরে
+        val c = current
+        if (c is ClipPlace.Folder && store.folders().none { it.id == c.id }) {
+            current = ClipPlace.Recent
+        }
+        buildTabs()
+        buildItems()
+    }
+
+    // ---------- প্যানেল বানানো ----------
+
+    fun build(): View {
+        val r = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH, dp(heightDp))
+        }
+        root = r
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        // বামে: লেখার বক্সগুলো
+        val lbox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        leftBox = lbox
+        val ls = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            ).apply { setMargins(0, dp(4), 0, 0) }
-            addView(box)
+            layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f)
+            setPadding(dp(4), dp(4), dp(2), dp(4))
+            clipToPadding = false
+            addView(lbox)
         }
-        root.addView(scroll)
+        leftScroll = ls
+
+        // মাঝের সরু দাগ
+        val line = View(context).apply {
+            setBackgroundColor(lineColor)
+            layoutParams = LinearLayout.LayoutParams(dp(1), MATCH)
+                .apply { setMargins(0, dp(8), 0, 0) }
+        }
+
+        // ডানে: ওপরে স্ক্রল হওয়া ট্যাব, নিচে স্থির দুটো
+        val rcol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(dp(rightWidthDp), MATCH)
+        }
+        val tbox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        tabBox = tbox
+        val rs = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(MATCH, 0, 1f)
+            addView(tbox)
+        }
+        rightScroll = rs
+        rcol.addView(rs)
+
+        // Open Note ও Settings: নিচে স্থির, স্ক্রল হয় না, এখন কোনো কাজ নেই
+        rcol.addView(divider())
+        rcol.addView(makeTab("Open Note"))
+        rcol.addView(divider())
+        rcol.addView(makeTab("Settings"))
+
+        content.addView(ls)
+        content.addView(line)
+        content.addView(rcol)
+        r.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
 
         refresh()
-        return root
+        return r
     }
 }
