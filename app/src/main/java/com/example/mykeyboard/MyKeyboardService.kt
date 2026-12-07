@@ -175,6 +175,7 @@ class MyKeyboardService : InputMethodService() {
 
     private fun key(label: String, weight: Float, onTap: () -> Unit): Button {
         return Button(this).apply {
+            tag = KeyGrid.KEY_TAG
             text = label
             isAllCaps = false
             textSize = 16f
@@ -188,6 +189,7 @@ class MyKeyboardService : InputMethodService() {
 
     private fun iconKey(kind: Int, weight: Float, onTap: () -> Unit): ImageView {
         return ImageView(this).apply {
+            tag = KeyGrid.KEY_TAG
             setImageDrawable(IconDrawable(kind, iconColor))
             scaleType = ImageView.ScaleType.FIT_XY
             background = keyBackground(funcKeyColor)
@@ -235,6 +237,7 @@ class MyKeyboardService : InputMethodService() {
         letterKeys.add(LetterKey(main, hint))
 
         return FrameLayout(this).apply {
+            tag = KeyGrid.KEY_TAG
             // চাপলে হালকা ছাই রং হয়
             background = keyBackground(letterKeyColor, letterPressedColor)
             isClickable = true
@@ -327,6 +330,7 @@ class MyKeyboardService : InputMethodService() {
     // স্পেস বার: দুপাশে ‹ ›, মাঝে লেআউটের নাম, সোয়াইপে লেআউট বদল
     private fun spaceBar(weight: Float): View {
         val frame = FrameLayout(this).apply {
+            tag = KeyGrid.KEY_TAG
             background = keyBackground(funcKeyColor)
             layoutParams = cellLp(weight)
         }
@@ -571,7 +575,9 @@ class MyKeyboardService : InputMethodService() {
         suggestionBar = sb
         val bar = sb.build()
 
-        val keys = LinearLayout(this).apply {
+        // কিবোর্ডের সারিগুলো একটা অদৃশ্য আবরণে (KeyGrid.kt):
+        // ফাঁক বা কিনারায় চাপলেও সবচেয়ে কাছের কী কাজ করে
+        val keys = KeyGrid(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 dp(S.sidePadDp), dp(S.topBottomPadDp),
