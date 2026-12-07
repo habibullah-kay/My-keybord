@@ -32,6 +32,12 @@ class MyKeyboardService : InputMethodService() {
     private val iconColor = 0xFF374151.toInt()
     private val capsLockBg = 0xFF9CA3AF.toInt()
 
+    // কী-র রং
+    private val letterKeyColor = 0xFFFFFFFF.toInt()      // অক্ষরের কী
+    private val letterPressedColor = 0xFFD4D8DD.toInt()  // অক্ষরের কী চাপলে (হালকা ছাই)
+    private val funcKeyColor = 0xFFD1D5DB.toInt()        // শিফট, মোছা, স্পেস ইত্যাদি
+    private val funcPressedColor = 0xFFBFC5CE.toInt()    // সেগুলো চাপলে
+
     // লং প্রেসের ব্যবস্থা (LongPress.kt)
     private val longPress by lazy { LongPress(this) }
 
@@ -156,13 +162,13 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun keyBackground(normal: Int): StateListDrawable {
+    private fun keyBackground(normal: Int, pressed: Int = funcPressedColor): StateListDrawable {
         fun shape(color: Int) = GradientDrawable().apply {
             cornerRadius = dp(6).toFloat()
             setColor(color)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
             addState(intArrayOf(), shape(normal))
         }
     }
@@ -173,7 +179,7 @@ class MyKeyboardService : InputMethodService() {
             isAllCaps = false
             textSize = 16f
             setTextColor(0xFF111827.toInt())
-            background = keyBackground(0xFFD1D5DB.toInt())
+            background = keyBackground(funcKeyColor)
             setPadding(0, 0, 0, 0)
             layoutParams = cellLp(weight)
             setOnClickListener { onTap() }
@@ -184,7 +190,7 @@ class MyKeyboardService : InputMethodService() {
         return ImageView(this).apply {
             setImageDrawable(IconDrawable(kind, iconColor))
             scaleType = ImageView.ScaleType.FIT_XY
-            background = keyBackground(0xFFD1D5DB.toInt())
+            background = keyBackground(funcKeyColor)
             setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
             layoutParams = cellLp(weight)
@@ -229,7 +235,8 @@ class MyKeyboardService : InputMethodService() {
         letterKeys.add(LetterKey(main, hint))
 
         return FrameLayout(this).apply {
-            background = keyBackground(0xFFFFFFFF.toInt())
+            // চাপলে হালকা ছাই রং হয়
+            background = keyBackground(letterKeyColor, letterPressedColor)
             isClickable = true
             layoutParams = cellLp(weight)
             addView(
@@ -249,7 +256,9 @@ class MyKeyboardService : InputMethodService() {
             )
             setOnTouchListener { v, e ->
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> longPress.down(v, e, longOptions(i))
+                    // চাপলে ওপরে প্রিভিউ বক্সে অক্ষরটা দেখায়
+                    MotionEvent.ACTION_DOWN ->
+                        longPress.down(v, e, longOptions(i), currentList()[i])
                     MotionEvent.ACTION_MOVE -> longPress.move(v, e)
                     MotionEvent.ACTION_UP -> {
                         when (val r = longPress.up(v)) {
@@ -318,7 +327,7 @@ class MyKeyboardService : InputMethodService() {
     // স্পেস বার: দুপাশে ‹ ›, মাঝে লেআউটের নাম, সোয়াইপে লেআউট বদল
     private fun spaceBar(weight: Float): View {
         val frame = FrameLayout(this).apply {
-            background = keyBackground(0xFFD1D5DB.toInt())
+            background = keyBackground(funcKeyColor)
             layoutParams = cellLp(weight)
         }
         frame.addView(
@@ -651,7 +660,7 @@ class MyKeyboardService : InputMethodService() {
         shiftKey?.setImageDrawable(IconDrawable(kind, iconColor))
         // ক্যাপস লকে শিফট কী-র রং গাঢ় হয়
         shiftKey?.background = keyBackground(
-            if (mode == 3) capsLockBg else 0xFFD1D5DB.toInt()
+            if (mode == 3) capsLockBg else funcKeyColor
         )
     }
 
