@@ -18,14 +18,16 @@ sealed class LongResult {
     class Pick(val text: String) : LongResult()   // লং প্রেসে বাছা অক্ষর বসবে
 }
 
-// কী চেপে ধরলে ভাসমান বক্স আসে, আঙুল ডানে সরালে ঘর বদলায়
+// কী চাপলে ওপরে প্রিভিউ বক্সে অক্ষর দেখায়,
+// চেপে ধরলে ভাসমান বক্স আসে, আঙুল ডানে সরালে ঘর বদলায়
 class LongPress(private val context: Context) {
 
     // =====================================================
     //  মাপ ও সময় (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val delayMs = 350L         // কতক্ষণ চেপে ধরলে বক্স আসবে
-    private val textSizeSp = 18f       // বক্সের লেখার সাইজ
+    private val delayMs = 350L         // কতক্ষণ চেপে ধরলে লং প্রেসের বক্স আসবে
+    private val textSizeSp = 18f       // লং প্রেস বক্সের লেখার সাইজ
+    private val previewSizeSp = 24f    // প্রিভিউ বক্সের অক্ষরের সাইজ
     private val stepFraction = 0.6f    // আঙুল কী-র কতটা অংশ সরালে পরের ঘর (কী-র চওড়ার ভাগ)
     private val boxGapDp = 4           // কী ও বক্সের মাঝের ফাঁক
     // =====================================================
@@ -36,6 +38,7 @@ class LongPress(private val context: Context) {
     private var shown = false
     private var cancelled = false
     private var popup: PopupWindow? = null
+    private var preview: PopupWindow? = null
     private val cells = ArrayList<TextView>()
     private var options: List<String> = emptyList()
     private var selected = 0
@@ -44,7 +47,45 @@ class LongPress(private val context: Context) {
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
-    // ---------- ভাসমান বক্স ----------
+    // ---------- প্রিভিউ বক্স (চাপলেই কী-র ওপরে অক্ষর) ----------
+
+    private fun showPreview(anchor: View, text: String) {
+        hidePreview()
+        if (text.isEmpty()) return
+        val w = anchor.width
+        val h = anchor.height
+        val tv = TextView(context).apply {
+            this.text = text
+            textSize = previewSizeSp
+            gravity = Gravity.CENTER
+            setTextColor(0xFF111827.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFFB0B7C3.toInt())
+            }
+        }
+        val pw = PopupWindow(tv, w, h)
+        pw.isClippingEnabled = false
+        pw.isTouchable = false
+        pw.elevation = dp(6).toFloat()
+        try {
+            pw.showAsDropDown(anchor, 0, -(anchor.height + h + dp(boxGapDp)))
+            preview = pw
+        } catch (_: Exception) {
+            preview = null
+        }
+    }
+
+    private fun hidePreview() {
+        try {
+            preview?.dismiss()
+        } catch (_: Exception) {
+        }
+        preview = null
+    }
+
+    // ---------- লং প্রেসের ভাসমান বক্স ----------
 
     private fun showPopup(anchor: View, opts: List<String>) {
         hidePopup()
@@ -120,8 +161,10 @@ class LongPress(private val context: Context) {
 
     // ---------- আঙুলের নড়াচড়া ----------
 
-    // আঙুল কী-তে পড়লে (opts = লং প্রেসে যে অক্ষরগুলো আসবে, না থাকলে ফাঁকা)
-    fun down(v: View, e: MotionEvent, opts: List<String>) {
+    // আঙুল কী-তে পড়লে
+    //   opts    = লং প্রেসে যে অক্ষরগুলো আসবে (না থাকলে ফাঁকা)
+    //   tapText = সাধারণ চাপে যে অক্ষর বসবে, প্রিভিউ বক্সে এটাই দেখায় (না দিলে প্রিভিউ আসে না)
+    fun down(v: View, e: MotionEvent, opts: List<String>, tapText: String? = null) {
         v.parent?.requestDisallowInterceptTouchEvent(true)
         v.isPressed = true
         cancelled = false
@@ -129,11 +172,16 @@ class LongPress(private val context: Context) {
         downX = e.rawX
         keyWidth = v.width
         cancelTimer()
+        hidePopup()
+
+        if (!tapText.isNullOrEmpty()) showPreview(v, tapText)
+
         if (opts.isNotEmpty()) {
             val r = Runnable {
                 shown = true
                 options = opts
                 selected = 0
+                hidePreview()          // লং প্রেসের বক্স আসলে প্রিভিউ সরে যায়
                 showPopup(v, opts)
                 highlight(0)
             }
@@ -159,6 +207,7 @@ class LongPress(private val context: Context) {
             cancelled = true
             v.isPressed = false
             cancelTimer()
+            hidePreview()
         }
     }
 
@@ -172,6 +221,7 @@ class LongPress(private val context: Context) {
             else -> LongResult.Tap
         }
         hidePopup()
+        hidePreview()
         shown = false
         return result
     }
@@ -181,6 +231,7 @@ class LongPress(private val context: Context) {
         v.isPressed = false
         cancelTimer()
         hidePopup()
+        hidePreview()
         shown = false
     }
 
@@ -188,6 +239,7 @@ class LongPress(private val context: Context) {
     fun dismiss() {
         cancelTimer()
         hidePopup()
+        hidePreview()
         shown = false
     }
 }
