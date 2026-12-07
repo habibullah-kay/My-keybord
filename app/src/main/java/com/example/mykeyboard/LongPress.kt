@@ -19,17 +19,20 @@ sealed class LongResult {
 }
 
 // কী চাপলে ওপরে প্রিভিউ বক্সে অক্ষর দেখায়,
-// চেপে ধরলে ভাসমান বক্স আসে, আঙুল ডানে সরালে ঘর বদলায়
+// চেপে ধরলে ভাসমান বক্স আসে (তিনটার বেশি অপশন হলে দুই সারিতে),
+// আঙুল ডানে বা ওপরে সরালে ঘর বদলায়
 class LongPress(private val context: Context) {
 
     // =====================================================
     //  মাপ ও সময় (এখানের সংখ্যা বদলে ঠিক করুন)
     // =====================================================
-    private val delayMs = 350L         // কতক্ষণ চেপে ধরলে লং প্রেসের বক্স আসবে
-    private val textSizeSp = 18f       // লং প্রেস বক্সের লেখার সাইজ
-    private val previewSizeSp = 24f    // প্রিভিউ বক্সের অক্ষরের সাইজ
-    private val stepFraction = 0.6f    // আঙুল কী-র কতটা অংশ সরালে পরের ঘর (কী-র চওড়ার ভাগ)
-    private val boxGapDp = 4           // কী ও বক্সের মাঝের ফাঁক
+    private val delayMs = 350L           // কতক্ষণ চেপে ধরলে লং প্রেসের বক্স আসবে
+    private val textSizeSp = 18f         // লং প্রেস বক্সের লেখার সাইজ
+    private val previewSizeSp = 24f      // প্রিভিউ বক্সের অক্ষরের সাইজ
+    private val stepFraction = 0.6f      // আঙুল কী-র কতটা অংশ ডানে সরালে পরের ঘর (কী-র চওড়ার ভাগ)
+    private val rowStepFraction = 0.7f   // আঙুল কী-র উচ্চতার কতটা অংশ ওপরে সরালে ওপরের সারি
+    private val boxGapDp = 4             // কী ও বক্সের মাঝের ফাঁক
+    private val twoRowsAbove = 3         // এর চেয়ে বেশি অপশন হলে দুই সারি
     // =====================================================
 
     private val handler = Handler(Looper.getMainLooper())
@@ -43,7 +46,11 @@ class LongPress(private val context: Context) {
     private var options: List<String> = emptyList()
     private var selected = 0
     private var downX = 0f
+    private var downY = 0f
     private var keyWidth = 0
+    private var keyHeight = 0
+    private var popupCols = 1
+    private var popupRows = 1
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
@@ -87,32 +94,62 @@ class LongPress(private val context: Context) {
 
     // ---------- লং প্রেসের ভাসমান বক্স ----------
 
+    private fun makeCell(text: String, w: Int, h: Int): TextView {
+        return TextView(context).apply {
+            this.text = text
+            textSize = textSizeSp
+            gravity = Gravity.CENTER
+            setTextColor(0xFF111827.toInt())
+            layoutParams = LinearLayout.LayoutParams(w, h)
+        }
+    }
+
     private fun showPopup(anchor: View, opts: List<String>) {
         hidePopup()
         cells.clear()
+
+        val n = opts.size
+        val twoRows = n > twoRowsAbove
+        val cols = if (twoRows) (n + 1) / 2 else n
+        val rowsCount = if (twoRows) 2 else 1
+        popupCols = cols
+        popupRows = rowsCount
+
         val cellW = anchor.width
         val h = anchor.height
+
         val box = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(6).toFloat()
                 setColor(0xFFFFFFFF.toInt())
                 setStroke(dp(1), 0xFFB0B7C3.toInt())
             }
         }
-        opts.forEach { o ->
-            val tv = TextView(context).apply {
-                text = o
-                textSize = textSizeSp
-                gravity = Gravity.CENTER
-                setTextColor(0xFF111827.toInt())
-                layoutParams = LinearLayout.LayoutParams(cellW, h)
-            }
-            cells.add(tv)
-            box.addView(tv)
+
+        // ঘরগুলো সংখ্যার ক্রমে সাজানো থাকে
+        val views = opts.map { makeCell(it, cellW, h) }
+        cells.addAll(views)
+
+        fun newRow() = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+
+        if (!twoRows) {
+            val row = newRow()
+            views.forEach { row.addView(it) }
+            box.addView(row)
+        } else {
+            // ওপরের সারিতে পরের অক্ষরগুলো, নিচের সারিতে (আঙুলের কাছে) প্রথম অক্ষরগুলো
+            val top = newRow()
+            val bottom = newRow()
+            for (i in cols until n) top.addView(views[i])
+            for (i in 0 until cols) bottom.addView(views[i])
+            box.addView(top)
+            box.addView(bottom)
         }
-        val total = cellW * opts.size
-        val pw = PopupWindow(box, total, h)
+
+        val totalW = cellW * cols
+        val totalH = h * rowsCount
+        val pw = PopupWindow(box, totalW, totalH)
         pw.isClippingEnabled = false
         pw.isTouchable = false
         pw.elevation = dp(6).toFloat()
@@ -121,9 +158,9 @@ class LongPress(private val context: Context) {
         anchor.getLocationOnScreen(loc)
         val screenW = context.resources.displayMetrics.widthPixels
         var left = loc[0]
-        left = left.coerceAtMost(screenW - total - dp(2)).coerceAtLeast(dp(2))
+        left = left.coerceAtMost(screenW - totalW - dp(2)).coerceAtLeast(dp(2))
         val xoff = left - loc[0]
-        val yoff = -(anchor.height + h + dp(boxGapDp))
+        val yoff = -(anchor.height + totalH + dp(boxGapDp))
         try {
             pw.showAsDropDown(anchor, xoff, yoff)
             popup = pw
@@ -170,7 +207,9 @@ class LongPress(private val context: Context) {
         cancelled = false
         shown = false
         downX = e.rawX
+        downY = e.rawY
         keyWidth = v.width
+        keyHeight = v.height
         cancelTimer()
         hidePopup()
 
@@ -194,9 +233,20 @@ class LongPress(private val context: Context) {
     fun move(v: View, e: MotionEvent) {
         if (shown) {
             val dx = e.rawX - downX
+            val dy = downY - e.rawY        // ওপরে সরলে ধনাত্মক
+
+            // ডানে সরালে পরের ঘর
             val step = (keyWidth * stepFraction).coerceAtLeast(dp(16).toFloat())
-            var sel = if (dx <= 0f) 0 else (dx / step).toInt()
+            var col = if (dx <= 0f) 0 else (dx / step).toInt()
+            col = col.coerceAtMost(popupCols - 1)
+
+            // দুই সারি থাকলে ওপরে সরালে ওপরের সারি
+            var sel = col
+            if (popupRows == 2 && dy > keyHeight * rowStepFraction) {
+                sel = popupCols + col
+            }
             sel = sel.coerceAtMost(options.size - 1)
+
             if (sel != selected) {
                 selected = sel
                 highlight(sel)
