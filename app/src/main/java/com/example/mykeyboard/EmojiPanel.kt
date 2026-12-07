@@ -60,6 +60,8 @@ class EmojiPanel(
     private val bottomBarDp = 44       // নিচের ট্যাব সারির উচ্চতা
     private val sidePadDp = 6          // দুপাশের জায়গা
     private val topBottomPadDp = 4     // ওপর-নিচের জায়গা
+    private val holdDelayMs = 400L     // কতক্ষণ চেপে ধরলে একটানা মোছা শুরু
+    private val repeatMs = 60L         // একটানা মোছার সময় প্রতিবারের মাঝের সময়
     private val grayKey = 0xFFD1D5DB.toInt()
     private val textColor = 0xFF111827.toInt()
     private val hintColor = 0xFF6B7280.toInt()
@@ -72,6 +74,29 @@ class EmojiPanel(
     private var gridBox: LinearLayout? = null
     private var scrollView: ScrollView? = null
     private val tabViews = ArrayList<TextView>()
+
+    // ব্যাকস্পেসের একটানা মোছা
+    private var held = false
+    private var deleteBtn: ImageView? = null
+
+    private val repeatRunnable = object : Runnable {
+        override fun run() {
+            val b = deleteBtn
+            // আঙুল না থাকলে, বাটন ঢাকা পড়লে বা চাপা অবস্থা শেষ হলে মোছা থামে
+            if (!held || b == null || !b.isPressed || !b.isShown) {
+                stopRepeat()
+                return
+            }
+            onDelete()
+            handler.postDelayed(this, repeatMs)
+        }
+    }
+
+    private fun stopRepeat() {
+        held = false
+        handler.removeCallbacks(repeatRunnable)
+        deleteBtn?.isPressed = false
+    }
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
@@ -240,8 +265,9 @@ class EmojiPanel(
         scrollView?.scrollTo(0, 0)
     }
 
-    // প্যানেল খোলার সময় ডাকুন, যাতে "সম্প্রতি" নতুন থাকে
+    // প্যানেল খোলার সময় ডাকুন: "সম্প্রতি" নতুন থাকে, আটকে থাকা মোছাও পরিষ্কার হয়
     fun refresh() {
+        stopRepeat()
         if (selected == 0) fillGrid()
     }
 
@@ -273,45 +299,48 @@ class EmojiPanel(
         }
     }
 
-    // ব্যাকস্পেস: চেপে ধরলে বারবার মোছে
+    // ব্যাকস্পেস: একবার চাপলে একবার মোছে, চেপে ধরলে একটানা মোছে, ছাড়লেই থামে
     private fun deleteButton(): ImageView {
-        var repeat: Runnable? = null
-        fun stop(v: View) {
-            v.isPressed = false
-            repeat?.let { handler.removeCallbacks(it) }
-            repeat = null
-        }
-        return ImageView(context).apply {
+        val btn = ImageView(context).apply {
             setImageDrawable(IconDrawable(IconKind.BACKSPACE, 0xFF374151.toInt()))
             background = pressBg(grayKey, 8)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f)
                 .apply { setMargins(dp(4), dp(3), dp(2), dp(3)) }
+
             setOnTouchListener { v, e ->
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.parent?.requestDisallowInterceptTouchEvent(true)
+                        // নতুন চাপে আগের মোছা (থাকলে) বন্ধ করে নতুন করে শুরু
+                        stopRepeat()
+                        held = true
                         v.isPressed = true
                         onDelete()
-                        val r = object : Runnable {
-                            override fun run() {
-                                onDelete()
-                                handler.postDelayed(this, 60)
-                            }
-                        }
-                        repeat = r
-                        handler.postDelayed(r, 400)
+                        handler.postDelayed(repeatRunnable, holdDelayMs)
                     }
                     MotionEvent.ACTION_UP,
-                    MotionEvent.ACTION_CANCEL -> stop(v)
+                    MotionEvent.ACTION_CANCEL -> stopRepeat()
                     MotionEvent.ACTION_MOVE -> {
-                        if (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height) stop(v)
+                        if (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height) {
+                            stopRepeat()
+                        }
                     }
                 }
                 true
             }
+
+            // প্যানেল সরে গেলে মোছা থামে
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) {
+                    stopRepeat()
+                }
+            })
         }
+        deleteBtn = btn
+        return btn
     }
 
     // ---------- প্যানেল বানানো ----------
