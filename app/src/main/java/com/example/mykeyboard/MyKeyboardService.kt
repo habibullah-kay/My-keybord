@@ -24,9 +24,6 @@ class MyKeyboardService : InputMethodService() {
     // মাপ আসে KeyboardSizes.kt থেকে, অক্ষর আসে লেআউটের ফাইল থেকে
     private val S = KeyboardSizes
     private val layout get() = Layouts.current
-    private val lower get() = layout.lower
-    private val upper get() = layout.upper
-    private val symbols get() = layout.symbols
 
     private val hintColor = 0xFF9CA3AF.toInt()
     private val iconColor = 0xFF374151.toInt()
@@ -53,8 +50,12 @@ class MyKeyboardService : InputMethodService() {
 
     private class LetterKey(val main: TextView, val hint: TextView)
 
-    // mode: 0 = ছোট, 1 = শিফট (একবার), 2 = সংখ্যা/চিহ্ন, 3 = ক্যাপস লক
-    private var mode = 0
+    // কোন পাতা খোলা: false = অক্ষরের পাতা, true = সংখ্যা ও চিহ্নের পাতা
+    private var onSymbols = false
+
+    // শিফটের অবস্থা: 0 = বন্ধ, 1 = একবারের জন্য, 2 = আটকানো (ক্যাপস লক বা সংখ্যার দ্বিতীয় পাতা)
+    private var shiftState = 0
+
     private var lastShiftTap = 0L
     private val letterKeys = ArrayList<LetterKey>()
     private var modeKey: Button? = null
@@ -127,29 +128,21 @@ class MyKeyboardService : InputMethodService() {
         super.onDestroy()
     }
 
-    // ---------- অক্ষর ও লং প্রেসের ঘর ----------
+    // ---------- পাতা, অক্ষর ও লং প্রেসের ঘর ----------
 
-    private fun isUpperMode() = mode == 1 || mode == 3
+    // এখন যে পাতা চলছে (অক্ষর বা সংখ্যা)
+    private fun page(): KeyPage = if (onSymbols) layout.symbols else layout.letters
+
+    private fun isShifted() = shiftState != 0
+
+    // এই মুহূর্তে কী-গুলোতে যে অক্ষর
+    private fun currentList(): List<String> = page().list(isShifted())
 
     // লং প্রেসের ঘরগুলো (ক্রম অনুযায়ী)
-    private fun longOptions(i: Int): List<String> = when (mode) {
-        0 -> layout.mainLong(i)
-        1, 3 -> layout.shiftLong(i)
-        else -> emptyList()
-    }
+    private fun longOptions(i: Int): List<String> = page().longOptions(i, isShifted())
 
     // কী-র কোণে হালকা লেখা
-    private fun hintFor(i: Int): String = when (mode) {
-        0 -> layout.mainHint(i)
-        1, 3 -> layout.shiftHint(i)
-        else -> ""
-    }
-
-    private fun currentList(): List<String> = when {
-        mode == 2 -> symbols
-        isUpperMode() -> upper
-        else -> lower
-    }
+    private fun hintFor(i: Int): String = page().hint(i, isShifted())
 
     // ---------- কী বানানোর সাহায্যকারী ----------
 
@@ -187,6 +180,44 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    // লং প্রেস আছে এমন সাধারণ কী (যেমন নিচের সারির দাড়ি বা ফুলস্টপ)
+    private fun textKey(label: String, weight: Float, longOpts: List<String>): FrameLayout {
+        val tv = TextView(this).apply {
+            text = label
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF111827.toInt())
+        }
+        return FrameLayout(this).apply {
+            tag = KeyGrid.KEY_TAG
+            background = keyBackground(funcKeyColor)
+            isClickable = true
+            layoutParams = cellLp(weight)
+            addView(
+                tv,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> longPress.down(v, e, longOpts, label)
+                    MotionEvent.ACTION_MOVE -> longPress.move(v, e)
+                    MotionEvent.ACTION_UP -> {
+                        when (val r = longPress.up(v)) {
+                            is LongResult.Pick -> type(r.text)
+                            is LongResult.Tap -> type(label)
+                            is LongResult.Cancelled -> {}
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> longPress.cancel(v)
+                }
+                true
+            }
+        }
+    }
+
     private fun iconKey(kind: Int, weight: Float, onTap: () -> Unit): ImageView {
         return ImageView(this).apply {
             tag = KeyGrid.KEY_TAG
@@ -216,8 +247,8 @@ class MyKeyboardService : InputMethodService() {
 
     // শিফট (একবারের) চাপা থাকলে একটা অক্ষর লেখার পর ছেড়ে দেয়
     private fun resetShift() {
-        if (mode == 1) {
-            mode = 0
+        if (!onSymbols && shiftState == 1) {
+            shiftState = 0
             refreshKeys()
         }
     }
@@ -313,14 +344,24 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    // শিফট কী: একবার চাপলে একটা অক্ষর, দুবার চাপলে ক্যাপস লক (ইংরেজিতে)
+    // শিফট কী:
+    //  অক্ষরের পাতায়: একবার চাপলে একটা অক্ষর, ইংরেজিতে দুবার চাপলে ক্যাপস লক
+    //  সংখ্যার পাতায়: দ্বিতীয় পাতা খোলে, আবার চাপলে প্রথম পাতায় ফেরে
     private fun onShiftTap() {
-        if (mode == 2) return
+        val p = page()
+        if (!p.canShift) return
+
+        if (onSymbols) {
+            shiftState = if (shiftState == 0) 2 else 0
+            refreshKeys()
+            return
+        }
+
         val now = SystemClock.uptimeMillis()
-        mode = when {
-            mode == 3 -> 0
-            layout.hasCapsLock && mode == 1 && now - lastShiftTap < 400 -> 3
-            mode == 1 -> 0
+        shiftState = when {
+            shiftState == 2 -> 0
+            layout.hasCapsLock && shiftState == 1 && now - lastShiftTap < 400 -> 2
+            shiftState == 1 -> 0
             else -> 1
         }
         lastShiftTap = now
@@ -381,7 +422,8 @@ class MyKeyboardService : InputMethodService() {
     private fun switchLayout(newLayout: KeyboardLayout, save: Boolean) {
         Layouts.current = newLayout
         if (save) Layouts.saveChosen(this, newLayout)
-        mode = 0
+        onSymbols = false
+        shiftState = 0
         rebuildKeys()
     }
 
@@ -393,42 +435,44 @@ class MyKeyboardService : InputMethodService() {
         fillKeys(keys)
     }
 
-    // বর্তমান লেআউট অনুযায়ী চার সারি সাজায়
+    // এখনকার পাতা অনুযায়ী চার সারি সাজায়
     private fun fillKeys(keys: LinearLayout) {
         val L = layout
-        val r1 = L.rows[0]
-        val r2 = L.rows[1]
-        val r3 = L.rows[2]
-        val s2 = L.rowStart(1)
-        val s3 = L.rowStart(2)
+        val p = page()
+        val r1 = p.rows[0]
+        val r2 = p.rows[1]
+        val r3 = p.rows[2]
+        val s2 = p.rowStart(1)
+        val s3 = p.rowStart(2)
 
         // সারি ১
-        keys.addView(row((0 until r1).map { letterKey(it, L.w1) }))
+        keys.addView(row((0 until r1).map { letterKey(it, p.w1) }))
 
-        // সারি ২: দুপাশে ফাঁকা
-        keys.addView(
-            row(
-                listOf(spacer(L.w2Spacer)) +
-                    (s2 until s2 + r2).map { letterKey(it, L.w2) } +
-                    listOf(spacer(L.w2Spacer))
-            )
-        )
+        // সারি ২: দরকার হলে দুপাশে ফাঁকা
+        val second = ArrayList<View>()
+        if (p.w2Spacer > 0f) second.add(spacer(p.w2Spacer))
+        (s2 until s2 + r2).forEach { second.add(letterKey(it, p.w2)) }
+        if (p.w2Spacer > 0f) second.add(spacer(p.w2Spacer))
+        keys.addView(row(second))
 
         // সারি ৩: বামে শিফট, ডানে ব্যাকস্পেস
-        val shift = iconKey(IconKind.SHIFT, L.w3Side) { onShiftTap() }
+        val shift = iconKey(IconKind.SHIFT, p.w3Side) { onShiftTap() }
         shiftKey = shift
         keys.addView(
             row(
                 listOf<View>(shift) +
-                    (s3 until s3 + r3).map { letterKey(it, L.w3) } +
-                    deleteKey(L.w3Side)
+                    (s3 until s3 + r3).map { letterKey(it, p.w3) } +
+                    deleteKey(p.w3Side)
             )
         )
 
         // সারি ৪: ১২৩ | কমা | স্পেস | দাড়ি | এন্টার
-        val toggle = key(L.symbolsToggle, S.w4Big) {
-            mode = if (mode == 2) 0 else 2
-            refreshKeys()
+        val toggle = key(
+            if (onSymbols) L.lettersToggle else L.symbolsToggle, S.w4Big
+        ) {
+            onSymbols = !onSymbols
+            shiftState = 0
+            rebuildKeys()
         }
         modeKey = toggle
 
@@ -443,7 +487,7 @@ class MyKeyboardService : InputMethodService() {
                     toggle,
                     key(",", S.w4Small) { type(",") },
                     spaceBar(S.w4Space),
-                    key(L.periodKey, S.w4Small) { type(L.periodKey) },
+                    textKey(p.periodKey, S.w4Small, p.periodLong),
                     enterBtn
                 )
             )
@@ -547,9 +591,10 @@ class MyKeyboardService : InputMethodService() {
         val target = if (wantsEnglish) englishLayout else Layouts.chosen(this)
         if (target !== Layouts.current) {
             switchLayout(target, false)
-        } else if (mode != 0) {
-            mode = 0
-            refreshKeys()
+        } else if (onSymbols || shiftState != 0) {
+            onSymbols = false
+            shiftState = 0
+            rebuildKeys()
         }
 
         if (input.isNumberField) {
@@ -567,7 +612,8 @@ class MyKeyboardService : InputMethodService() {
     // ---------- কিবোর্ড বানানো ----------
 
     override fun onCreateInputView(): View {
-        mode = 0
+        onSymbols = false
+        shiftState = 0
         panelState = 0
 
         // ওপরের আইকন বার
@@ -656,19 +702,20 @@ class MyKeyboardService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    // কী-গুলোর লেখা, কোণের হালকা অক্ষর আর শিফটের চেহারা নতুন করে বসায়
     private fun refreshKeys() {
         val list = currentList()
         letterKeys.forEachIndexed { i, k ->
             k.main.text = list[i]
             k.hint.text = hintFor(i)
         }
-        modeKey?.text = if (mode == 2) layout.lettersToggle else layout.symbolsToggle
+        modeKey?.text = if (onSymbols) layout.lettersToggle else layout.symbolsToggle
 
-        val kind = if (mode == 1 || mode == 3) IconKind.SHIFT_FILLED else IconKind.SHIFT
+        val kind = if (isShifted()) IconKind.SHIFT_FILLED else IconKind.SHIFT
         shiftKey?.setImageDrawable(IconDrawable(kind, iconColor))
-        // ক্যাপস লকে শিফট কী-র রং গাঢ় হয়
+        // আটকানো অবস্থায় (ক্যাপস লক বা সংখ্যার দ্বিতীয় পাতা) শিফট কী-র রং গাঢ় হয়
         shiftKey?.background = keyBackground(
-            if (mode == 3) capsLockBg else funcKeyColor
+            if (shiftState == 2) capsLockBg else funcKeyColor
         )
     }
 
