@@ -22,7 +22,7 @@ class SpaceSwipe(
 ) {
 
     // =====================================================
-    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
     // =====================================================
     private val slopDp = 8             // এর চেয়ে কম সরলে সোয়াইপ ধরা হয় না (শুধু চাপ)
     private val slideSpeed = 1.0f      // বক্সের নাম আঙুলের কত গুণ গতিতে সরবে
@@ -30,10 +30,13 @@ class SpaceSwipe(
     private val boxShrinkDp = 28       // স্পেস বারের চেয়ে বক্স মোট কত dp সরু হবে
     private val boxShrinkHeightDp = 8  // স্পেস বারের চেয়ে বক্স কত dp কম উঁচু হবে
     private val innerPadDp = 8         // বক্সের দুপাশের ভেতরের ফাঁকা (নাম এর ভেতর দিয়ে ঢোকে)
-    private val textSizeSp = 17f       // বক্সের লেখার সাইজ
     private val boxGapDp = 4           // স্পেস বার ও বক্সের মাঝের ফাঁক
-    private val boxBgColor = 0xFFFFFFFF.toInt()
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
+
+    // বক্সের লেখার সাইজ (সেটিংসের লেখার সাইজ থেকে)
+    private fun boxTextSize(): Float = (KeyboardSettings.keyTextSp - 1).toFloat()
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -56,9 +59,9 @@ class SpaceSwipe(
     private fun makeText(w: Int, text: String): TextView {
         return TextView(context).apply {
             this.text = text
-            textSize = textSizeSp
+            textSize = boxTextSize()
             gravity = Gravity.CENTER
-            setTextColor(0xFF111827.toInt())
+            setTextColor(T.text)
             layoutParams = FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT)
         }
     }
@@ -73,8 +76,8 @@ class SpaceSwipe(
 
         val bg = GradientDrawable().apply {
             cornerRadius = dp(6).toFloat()
-            setColor(boxBgColor)
-            setStroke(dp(1), 0xFFB0B7C3.toInt())
+            setColor(T.popupBg)
+            setStroke(dp(1), T.popupStroke)
         }
 
         // দুপাশে ফাঁকা (padding) আছে, তাই নাম ওই ফাঁকার ভেতরের কিনারা থেকেই ঢোকে ও বেরোয়
