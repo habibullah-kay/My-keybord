@@ -1,13 +1,16 @@
 package com.example.mykeyboard
 
 // কিবোর্ডের সব মাপ এক জায়গায়
-// এখানের সংখ্যা বদলে সংরক্ষণ করলেই কিবোর্ডের মাপ বদলে যাবে
+// উচ্চতা আর কী-র ফাঁক আসে সেটিংস অ্যাপ থেকে (KeyboardSettings.kt),
+// বাকিগুলো এখানের সংখ্যা বদলে ঠিক করুন
 object KeyboardSizes {
 
-    // ---------- উচ্চতা ও ফাঁক (dp) ----------
-    const val keyHeightDp = 42      // কী-র উচ্চতা
-    const val rowGapDp = 10         // সারি থেকে সারির ফাঁক
-    const val keyGapDp = 6          // কী থেকে কী-র ফাঁক
+    // ---------- সেটিংস থেকে আসা মাপ (dp) ----------
+    val keyHeightDp: Int get() = KeyboardSettings.keyHeightDp     // কী-র উচ্চতা
+    val keyGapDp: Int get() = KeyboardSettings.keyGapDp           // কী থেকে কী-র ফাঁক
+    val rowGapDp: Int get() = KeyboardSettings.keyGapDp + 4       // সারি থেকে সারির ফাঁক (কী-র ফাঁক + ৪)
+
+    // ---------- স্থির মাপ (dp) ----------
     const val sidePadDp = 4         // কিবোর্ডের দুপাশের জায়গা
     const val topBottomPadDp = 6    // কিবোর্ডের ওপর-নিচের জায়গা
 
@@ -31,7 +34,7 @@ object KeyboardSizes {
     const val w4Space = 490f
 
     // ---------- প্যানেলের উচ্চতা (dp) ----------
-    // কার্সর প্যানেল, নাম্বার প্লেট ও ক্লিপবোর্ড কিবোর্ডের সমান উচ্চতায় খোলে
+    // কার্সর প্যানেল, নাম্বার প্লেট, ক্লিপবোর্ড ও ইমোজি কিবোর্ডের সমান উচ্চতায় খোলে
     val panelHeightDp: Int
         get() = 4 * (keyHeightDp + rowGapDp) + 2 * topBottomPadDp
 }
