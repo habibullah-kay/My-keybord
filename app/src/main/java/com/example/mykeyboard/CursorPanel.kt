@@ -40,18 +40,15 @@ class CursorPanel(
     }
 
     // =====================================================
-    //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
+    //  ফাঁক আর পাশের জায়গা কিবোর্ডের মাপের সাথে মেলে (KeyboardSizes.kt)
     // =====================================================
-    private val keyGapDp = 6          // কী থেকে কী-র ফাঁক
-    private val rowGapDp = 10         // সারি থেকে সারির ফাঁক
-    private val sidePadDp = 4         // দুপাশের জায়গা
-    private val topBottomPadDp = 6    // ওপর-নিচের জায়গা
     private val iconSizeDp = 28       // আইকনের সাইজ
-    private val whiteKey = 0xFFFFFFFF.toInt()
-    private val grayKey = 0xFFD1D5DB.toInt()
-    private val selectOn = 0xFF38BDF8.toInt()
-    private val textColor = 0xFF111827.toInt()
+    private val holdDelayMs = 400L    // কতক্ষণ চেপে ধরলে বারবার কাজ শুরু
+    private val repeatMs = 50L        // বারবার কাজের মাঝের সময়
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
 
     private val handler = Handler(Looper.getMainLooper())
     private var selecting = false
@@ -59,6 +56,8 @@ class CursorPanel(
     private var selectBox: FrameLayout? = null
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
+
+    private fun textSize(): Float = (KeyboardSettings.keyTextSp - 2).toFloat()
 
     // ---------- আইকন ----------
 
@@ -127,21 +126,25 @@ class CursorPanel(
 
     // ---------- কী বানানোর সাহায্যকারী ----------
 
-    private fun keyBg(normal: Int): StateListDrawable {
+    // সাদা বা গাঢ় (অক্ষরের কী-র মতো) আর ধূসর (শিফট, মোছার মতো) কী-র ব্যাকগ্রাউন্ড
+    private fun keyBg(normal: Int, pressed: Int): StateListDrawable {
         fun shape(color: Int) = GradientDrawable().apply {
             cornerRadius = dp(6).toFloat()
             setColor(color)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
             addState(intArrayOf(), shape(normal))
         }
     }
 
+    private fun letterBg(normal: Int = T.letterKey) = keyBg(normal, T.letterPressed)
+    private fun funcBg() = keyBg(T.funcKey, T.funcPressed)
+
     // সারিতে পাশাপাশি বসার জায়গা
     private fun lpH(weight: Float): LinearLayout.LayoutParams {
-        val hm = dp(keyGapDp) / 2
-        val vm = dp(rowGapDp) / 2
+        val hm = dp(KeyboardSizes.keyGapDp) / 2
+        val vm = dp(KeyboardSizes.rowGapDp) / 2
         return LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
             setMargins(hm, vm, hm, vm)
         }
@@ -149,21 +152,21 @@ class CursorPanel(
 
     // কলামে ওপর-নিচে বসার জায়গা
     private fun lpV(): LinearLayout.LayoutParams {
-        val hm = dp(keyGapDp) / 2
-        val vm = dp(rowGapDp) / 2
+        val hm = dp(KeyboardSizes.keyGapDp) / 2
+        val vm = dp(KeyboardSizes.rowGapDp) / 2
         return LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             setMargins(hm, vm, hm, vm)
         }
     }
 
-    private fun iconCell(kind: Int, bg: Int): FrameLayout {
+    private fun iconCell(kind: Int, gray: Boolean): FrameLayout {
         val cell = FrameLayout(context).apply {
-            background = keyBg(bg)
+            background = if (gray) funcBg() else letterBg()
             isClickable = true
         }
         cell.addView(
             ImageView(context).apply {
-                setImageDrawable(PanelIcon(kind, 0xFF374151.toInt()))
+                setImageDrawable(PanelIcon(kind, T.icon))
                 layoutParams = FrameLayout.LayoutParams(
                     dp(iconSizeDp), dp(iconSizeDp), Gravity.CENTER
                 )
@@ -172,17 +175,17 @@ class CursorPanel(
         return cell
     }
 
-    private fun textCell(label: String, bg: Int): FrameLayout {
+    private fun textCell(label: String): FrameLayout {
         val cell = FrameLayout(context).apply {
-            background = keyBg(bg)
+            background = letterBg()
             isClickable = true
         }
         cell.addView(
             TextView(context).apply {
                 text = label
-                textSize = 16f
+                textSize = textSize()
                 gravity = Gravity.CENTER
-                setTextColor(textColor)
+                setTextColor(T.text)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -192,28 +195,39 @@ class CursorPanel(
         return cell
     }
 
-    // চেপে ধরলে বারবার কাজ করে
+    // চেপে ধরলে বারবার কাজ করে, ছাড়লে বা আঙুল সরে গেলে থামে
     private fun holdRepeat(v: View, action: () -> Unit) {
+        var held = false
         var repeat: Runnable? = null
+
         fun stop(view: View) {
+            held = false
             view.isPressed = false
             repeat?.let { handler.removeCallbacks(it) }
             repeat = null
         }
+
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.parent?.requestDisallowInterceptTouchEvent(true)
+                    stop(view)
+                    held = true
                     view.isPressed = true
                     action()
                     val r = object : Runnable {
                         override fun run() {
+                            // আঙুল না থাকলে বা প্যানেল ঢাকা পড়লে থামে
+                            if (!held || !view.isPressed || !view.isShown) {
+                                stop(view)
+                                return
+                            }
                             action()
-                            handler.postDelayed(this, 50)
+                            handler.postDelayed(this, repeatMs)
                         }
                     }
                     repeat = r
-                    handler.postDelayed(r, 400)
+                    handler.postDelayed(r, holdDelayMs)
                 }
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> stop(view)
@@ -243,14 +257,17 @@ class CursorPanel(
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
+    // মোছা: সাধারণ অক্ষর একটা একটা, ইমোজি পুরোটা একবারে (TextRules.kt)
     private fun deleteOne() {
         val ic = getIc() ?: return
         val sel = ic.getSelectedText(0)
         if (sel != null && sel.isNotEmpty()) {
             ic.commitText("", 1)
-        } else {
-            ic.deleteSurroundingText(1, 0)
+            return
         }
+        val before = ic.getTextBeforeCursor(32, 0)
+        val n = if (before == null) 1 else TextRules.backspaceLength(before)
+        ic.deleteSurroundingText(n.coerceAtLeast(1), 0)
     }
 
     private fun menuAction(id: Int) {
@@ -260,8 +277,8 @@ class CursorPanel(
     }
 
     private fun updateSelect() {
-        selectBox?.background = keyBg(if (selecting) selectOn else whiteKey)
-        selectView?.setTextColor(if (selecting) 0xFFFFFFFF.toInt() else textColor)
+        selectBox?.background = letterBg(if (selecting) T.accent else T.letterKey)
+        selectView?.setTextColor(if (selecting) 0xFFFFFFFF.toInt() else T.text)
     }
 
     // ---------- প্যানেল বানানো ----------
@@ -271,7 +288,10 @@ class CursorPanel(
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
+            setPadding(
+                dp(KeyboardSizes.sidePadDp), dp(KeyboardSizes.topBottomPadDp),
+                dp(KeyboardSizes.sidePadDp), dp(KeyboardSizes.topBottomPadDp)
+            )
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(heightDp)
             )
@@ -286,15 +306,15 @@ class CursorPanel(
         }
 
         // বাম তীর (লম্বা)
-        val left = iconCell(LEFT, whiteKey).apply { layoutParams = lpH(1.2f) }
+        val left = iconCell(LEFT, false).apply { layoutParams = lpH(1.2f) }
         holdRepeat(left) { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) }
         top.addView(left)
 
         // মাঝের কলাম: ওপর, সিলেক্ট, নিচ
-        val up = iconCell(UP, whiteKey).apply { layoutParams = lpV() }
+        val up = iconCell(UP, false).apply { layoutParams = lpV() }
         holdRepeat(up) { sendKey(KeyEvent.KEYCODE_DPAD_UP) }
 
-        val selCell = textCell("সিলেক্ট", whiteKey).apply { layoutParams = lpV() }
+        val selCell = textCell("সিলেক্ট").apply { layoutParams = lpV() }
         selectBox = selCell
         selectView = selCell.getChildAt(0) as TextView
         tap(selCell) {
@@ -302,7 +322,7 @@ class CursorPanel(
             updateSelect()
         }
 
-        val down = iconCell(DOWN, whiteKey).apply { layoutParams = lpV() }
+        val down = iconCell(DOWN, false).apply { layoutParams = lpV() }
         holdRepeat(down) { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         top.addView(
@@ -318,16 +338,16 @@ class CursorPanel(
         )
 
         // ডান তীর (লম্বা)
-        val right = iconCell(RIGHT, whiteKey).apply { layoutParams = lpH(1.2f) }
+        val right = iconCell(RIGHT, false).apply { layoutParams = lpH(1.2f) }
         holdRepeat(right) { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
         top.addView(right)
 
         // ডানের কলাম: কাট, কপি, পেস্ট
-        val cut = textCell("কাট", whiteKey).apply { layoutParams = lpV() }
+        val cut = textCell("কাট").apply { layoutParams = lpV() }
         tap(cut) { menuAction(android.R.id.cut) }
-        val copy = textCell("কপি", whiteKey).apply { layoutParams = lpV() }
+        val copy = textCell("কপি").apply { layoutParams = lpV() }
         tap(copy) { menuAction(android.R.id.copy) }
-        val paste = textCell("পেস্ট", whiteKey).apply { layoutParams = lpV() }
+        val paste = textCell("পেস্ট").apply { layoutParams = lpV() }
         tap(paste) { menuAction(android.R.id.paste) }
 
         top.addView(
@@ -350,11 +370,11 @@ class CursorPanel(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        val home = iconCell(HOME, grayKey).apply { layoutParams = lpH(1f) }
+        val home = iconCell(HOME, true).apply { layoutParams = lpH(1f) }
         tap(home) { sendKey(KeyEvent.KEYCODE_MOVE_HOME) }
-        val end = iconCell(END, grayKey).apply { layoutParams = lpH(1f) }
+        val end = iconCell(END, true).apply { layoutParams = lpH(1f) }
         tap(end) { sendKey(KeyEvent.KEYCODE_MOVE_END) }
-        val back = iconCell(BACKSPACE, grayKey).apply { layoutParams = lpH(1.05f) }
+        val back = iconCell(BACKSPACE, true).apply { layoutParams = lpH(1.05f) }
         holdRepeat(back) { deleteOne() }
 
         bottom.addView(home)
