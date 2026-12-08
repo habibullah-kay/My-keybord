@@ -34,20 +34,26 @@ class SuggestionBar(
     }
 
     // =====================================================
-    //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
     // =====================================================
     private val barHeightDp = 48      // বারের উচ্চতা
     private val iconSizeDp = 26       // আইকনের সাইজ
-    private val micCircleDp = 40      // মাইকের সাদা বৃত্ত
+    private val micCircleDp = 40      // মাইকের বৃত্ত
     private val sidePadDp = 4         // দুপাশের জায়গা
-    private val barColor = 0xFFE5E7EB.toInt()
-    private val iconColor = 0xFF475569.toInt()
-    private val activeColor = 0xFF0F9D8A.toInt()   // সক্রিয় আইকনের রং (সবুজ)
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
 
     private val icons = HashMap<Int, ImageView>()
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
+
+    // আইকনের রং: মাইক আলাদা, বাকিগুলো সাধারণ বা সক্রিয়
+    private fun colorFor(kind: Int, active: Boolean): Int = when {
+        kind == MIC -> T.micIcon
+        active -> T.barActive
+        else -> T.barIcon
+    }
 
     private class BarIcon(private val kind: Int, private val dark: Int) : Drawable() {
 
@@ -171,7 +177,7 @@ class SuggestionBar(
     // একটা আইকনের ঘর
     private fun item(kind: Int): View {
         val icon = ImageView(context).apply {
-            setImageDrawable(BarIcon(kind, iconColor))
+            setImageDrawable(BarIcon(kind, colorFor(kind, false)))
             layoutParams = FrameLayout.LayoutParams(
                 dp(iconSizeDp), dp(iconSizeDp), Gravity.CENTER
             )
@@ -191,7 +197,7 @@ class SuggestionBar(
                 )
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
+                    setColor(T.micCircle)
                 }
             }
             circle.addView(icon)
@@ -202,9 +208,9 @@ class SuggestionBar(
         return cell
     }
 
-    // কোনো আইকনকে সবুজ (সক্রিয়) বা সাধারণ করে
+    // কোনো আইকনকে সক্রিয় (সবুজ) বা সাধারণ করে
     fun setActive(kind: Int, on: Boolean) {
-        icons[kind]?.setImageDrawable(BarIcon(kind, if (on) activeColor else iconColor))
+        icons[kind]?.setImageDrawable(BarIcon(kind, colorFor(kind, on)))
     }
 
     // বারটা বানিয়ে ফেরত দেয়
@@ -213,7 +219,7 @@ class SuggestionBar(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(barColor)
+            setBackgroundColor(T.barBg)
             setPadding(dp(sidePadDp), 0, dp(sidePadDp), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(barHeightDp)
