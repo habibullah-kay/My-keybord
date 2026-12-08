@@ -24,22 +24,20 @@ class ClipboardPanel(
 ) {
 
     // =====================================================
-    //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
     // =====================================================
-    private val rightWidthDp = 84          // ডানের ট্যাব কলামের চওড়া
-    private val tabHeightDp = 32           // একটা ট্যাবের উচ্চতা
-    private val tabTextSize = 12f          // ট্যাবের লেখার সাইজ
-    private val itemTextSize = 14f         // বক্সের লেখার সাইজ
+    private val rightWidthDp = 96          // ডানের ট্যাব কলামের চওড়া
+    private val tabHeightDp = 44           // একটা ট্যাবের উচ্চতা
     private val itemCornerDp = 12          // বক্সের কোণের গোল
     private val itemGapDp = 4              // দুই বক্সের মাঝের ফাঁক
     private val maxShownChars = 300        // বক্সে সর্বোচ্চ কত অক্ষর দেখাবে
-    private val selectedBg = 0xFFD6DAE0.toInt()   // বাছা ট্যাবের রং (হালকা ছাই)
-    private val hoverBg = 0xFFBFC6CF.toInt()      // টানার সময় আঙুল যে ট্যাবের ওপরে তার রং
-    private val lineColor = 0xFFFFFFFF.toInt()    // দাগের রং
-    private val outlineColor = 0xFF1F2937.toInt() // বক্সের আউটলাইন
-    private val textColor = 0xFF334155.toInt()
-    private val hintColor = 0xFF94A3B8.toInt()
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
+
+    // লেখার সাইজ (সেটিংসের লেখার সাইজ থেকে)
+    private fun itemTextSize(): Float = (KeyboardSettings.keyTextSp - 4).toFloat()
+    private fun tabTextSize(): Float = (KeyboardSettings.keyTextSp - 5).toFloat()
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -85,30 +83,30 @@ class ClipboardPanel(
         fun shape(fill: Int) = GradientDrawable().apply {
             cornerRadius = dp(itemCornerDp).toFloat()
             setColor(fill)
-            setStroke(dp(1), outlineColor)
+            setStroke(dp(1), T.outline)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(selectedBg))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(T.selected))
             addState(intArrayOf(), shape(0x00000000))
         }
     }
 
     private fun cardBg(): GradientDrawable = GradientDrawable().apply {
         cornerRadius = dp(10).toFloat()
-        setColor(0xFFFFFFFF.toInt())
-        setStroke(dp(1), 0xFFB0B7C3.toInt())
+        setColor(T.popupBg)
+        setStroke(dp(1), T.popupStroke)
     }
 
     private fun divider(): View = View(context).apply {
-        setBackgroundColor(lineColor)
+        setBackgroundColor(T.line)
         layoutParams = LinearLayout.LayoutParams(MATCH, dp(1))
     }
 
     private fun makeTab(label: String): TextView = TextView(context).apply {
         text = label
-        textSize = tabTextSize
+        textSize = tabTextSize()
         gravity = Gravity.CENTER
-        setTextColor(textColor)
+        setTextColor(T.text)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setPadding(dp(4), 0, dp(4), 0)
@@ -120,8 +118,8 @@ class ClipboardPanel(
 
     private fun styleTab(tv: TextView, place: ClipPlace) {
         val bg = when {
-            tv === hover -> hoverBg
-            same(place, current) -> selectedBg
+            tv === hover -> T.hover
+            same(place, current) -> T.selected
             else -> 0
         }
         tv.setBackgroundColor(bg)
@@ -155,6 +153,7 @@ class ClipboardPanel(
                 }
             }
             box.addView(tv)
+            box.addView(divider())
         }
 
         addTab("Recent", ClipPlace.Recent, null)
@@ -169,6 +168,7 @@ class ClipboardPanel(
             rightScroll?.post { rightScroll?.fullScroll(View.FOCUS_DOWN) }
         }
         box.addView(create)
+        box.addView(divider())
 
         restyleTabs()
     }
@@ -184,9 +184,9 @@ class ClipboardPanel(
             box.addView(
                 TextView(context).apply {
                     text = "Nothing here yet"
-                    textSize = 14f
+                    textSize = itemTextSize()
                     gravity = Gravity.CENTER
-                    setTextColor(hintColor)
+                    setTextColor(T.hint)
                     layoutParams = LinearLayout.LayoutParams(MATCH, dp(90))
                 }
             )
@@ -228,8 +228,8 @@ class ClipboardPanel(
         cell.addView(
             TextView(context).apply {
                 text = item.text.take(maxShownChars)
-                textSize = itemTextSize
-                setTextColor(textColor)
+                textSize = itemTextSize()
+                setTextColor(T.text)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(12), dp(20), dp(10), dp(10))
@@ -243,7 +243,7 @@ class ClipboardPanel(
                 text = "✕"
                 textSize = 11f
                 gravity = Gravity.CENTER
-                setTextColor(hintColor)
+                setTextColor(T.hint)
                 isClickable = true
                 setOnClickListener {
                     store.remove(item.id)
@@ -296,8 +296,8 @@ class ClipboardPanel(
 
         val g = TextView(context).apply {
             text = item.text.take(80).replace('\n', ' ')
-            textSize = 13f
-            setTextColor(textColor)
+            textSize = tabTextSize()
+            setTextColor(T.text)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
@@ -427,9 +427,9 @@ class ClipboardPanel(
     private fun menuItem(label: String, enabled: Boolean, onClick: () -> Unit): TextView {
         return TextView(context).apply {
             text = label
-            textSize = 15f
+            textSize = itemTextSize() + 1
             gravity = Gravity.CENTER_VERTICAL
-            setTextColor(if (enabled) textColor else hintColor)
+            setTextColor(if (enabled) T.text else T.hint)
             setPadding(dp(16), 0, dp(16), 0)
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(MATCH, dp(42))
@@ -493,16 +493,16 @@ class ClipboardPanel(
         card.addView(
             TextView(context).apply {
                 text = "Delete folder?"
-                textSize = 16f
-                setTextColor(textColor)
-                paint.isFakeBoldText = true
+                textSize = itemTextSize() + 2
+                setTextColor(T.text)
+                isFakeBoldText = true
             }
         )
         card.addView(
             TextView(context).apply {
                 text = "\"${folder.name}\" will be deleted. Items inside move to Recent."
-                textSize = 13f
-                setTextColor(hintColor)
+                textSize = itemTextSize() - 1
+                setTextColor(T.hint)
                 setPadding(0, dp(6), 0, dp(10))
             }
         )
@@ -514,8 +514,8 @@ class ClipboardPanel(
         buttons.addView(
             TextView(context).apply {
                 text = "Cancel"
-                textSize = 15f
-                setTextColor(textColor)
+                textSize = itemTextSize() + 1
+                setTextColor(T.text)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true
                 setOnClickListener { dismissMenu() }
@@ -524,16 +524,15 @@ class ClipboardPanel(
         buttons.addView(
             TextView(context).apply {
                 text = "Delete"
-                textSize = 15f
-                setTextColor(0xFFDC2626.toInt())
-                paint.isFakeBoldText = true
+                textSize = itemTextSize() + 1
+                setTextColor(T.danger)
+                isFakeBoldText = true
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true
                 setOnClickListener {
                     store.deleteFolder(folder.id)
-                    if (current is ClipPlace.Folder &&
-                        (current as ClipPlace.Folder).id == folder.id
-                    ) {
+                    val c = current
+                    if (c is ClipPlace.Folder && c.id == folder.id) {
                         current = ClipPlace.Recent
                     }
                     dismissMenu()
@@ -592,7 +591,7 @@ class ClipboardPanel(
 
         // মাঝের সরু দাগ
         val line = View(context).apply {
-            setBackgroundColor(lineColor)
+            setBackgroundColor(T.line)
             layoutParams = LinearLayout.LayoutParams(dp(1), MATCH)
                 .apply { setMargins(0, dp(8), 0, 0) }
         }
@@ -613,10 +612,13 @@ class ClipboardPanel(
         rcol.addView(rs)
 
         // Open Note ও Settings: নিচে স্থির, স্ক্রল হয় না, এখন কোনো কাজ নেই
+        rcol.addView(divider())
         rcol.addView(makeTab("Open Note"))
+        rcol.addView(divider())
         rcol.addView(makeTab("Settings"))
 
         content.addView(ls)
+        content.addView(line)
         content.addView(rcol)
         r.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
 
