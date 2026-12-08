@@ -30,17 +30,15 @@ class NumberPad(
 ) {
 
     // =====================================================
-    //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
+    //  ফাঁক আর পাশের জায়গা কিবোর্ডের মাপের সাথে মেলে (KeyboardSizes.kt)
     // =====================================================
-    private val gapDp = 6            // কী থেকে কী-র ফাঁক
-    private val sidePadDp = 4        // দুপাশের জায়গা
-    private val topBottomPadDp = 6   // ওপর-নিচের জায়গা
-    private val cornerDp = 10        // কী-র কোণের গোল
-    private val digitSize = 24f      // সংখ্যার সাইজ
-    private val whiteKey = 0xFFFFFFFF.toInt()
-    private val grayKey = 0xFFD1D5DB.toInt()
-    private val textColor = 0xFF111827.toInt()
+    private val cornerDp = 10          // কী-র কোণের গোল
+    private val holdDelayMs = 400L     // কতক্ষণ চেপে ধরলে একটানা মোছা শুরু
+    private val repeatMs = 60L         // একটানা মোছার মাঝের সময়
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
 
     private val bangla = listOf("০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯")
     private val english = listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
@@ -52,6 +50,11 @@ class NumberPad(
     private val handler = Handler(Looper.getMainLooper())
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
+
+    // লেখার সাইজ (সেটিংসের লেখার সাইজ থেকে)
+    private fun digitSize(): Float = (KeyboardSettings.keyTextSp + 6).toFloat()
+    private fun opSize(): Float = (KeyboardSettings.keyTextSp + 4).toFloat()
+    private fun smallSize(): Float = KeyboardSettings.keyTextSp.toFloat()
 
     // ---------- আইকন ----------
 
@@ -103,30 +106,35 @@ class NumberPad(
 
     // ---------- কী বানানোর সাহায্যকারী ----------
 
-    private fun keyBg(normal: Int): StateListDrawable {
+    // gray = true হলে ধূসর কী (১২৩, মোছা, এন্টার, %, কখগ), নইলে অক্ষরের কী-র মতো
+    private fun keyBg(gray: Boolean): StateListDrawable {
+        val normal = if (gray) T.funcKey else T.letterKey
+        val pressed = if (gray) T.funcPressed else T.letterPressed
         fun shape(color: Int) = GradientDrawable().apply {
             cornerRadius = dp(cornerDp).toFloat()
             setColor(color)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
             addState(intArrayOf(), shape(normal))
         }
     }
 
     // কলামে ওপর-নিচে বসার জায়গা
     private fun lpV(): LinearLayout.LayoutParams {
-        val m = dp(gapDp) / 2
+        val hm = dp(KeyboardSizes.keyGapDp) / 2
+        val vm = dp(KeyboardSizes.rowGapDp) / 2
         return LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            setMargins(m, m, m, m)
+            setMargins(hm, vm, hm, vm)
         }
     }
 
     // সারিতে পাশাপাশি বসার জায়গা
     private fun lpH(): LinearLayout.LayoutParams {
-        val m = dp(gapDp) / 2
+        val hm = dp(KeyboardSizes.keyGapDp) / 2
+        val vm = dp(KeyboardSizes.rowGapDp) / 2
         return LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            setMargins(m, m, m, m)
+            setMargins(hm, vm, hm, vm)
         }
     }
 
@@ -135,7 +143,7 @@ class NumberPad(
             this.text = text
             textSize = size
             gravity = Gravity.CENTER
-            setTextColor(textColor)
+            setTextColor(T.text)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -145,59 +153,68 @@ class NumberPad(
         return tv
     }
 
-    private fun cell(bg: Int, lp: LinearLayout.LayoutParams): FrameLayout {
+    private fun cell(gray: Boolean, lp: LinearLayout.LayoutParams): FrameLayout {
         return FrameLayout(context).apply {
-            background = keyBg(bg)
+            background = keyBg(gray)
             isClickable = true
             layoutParams = lp
         }
     }
 
     private fun textCell(
-        text: String, bg: Int, size: Float,
+        text: String, gray: Boolean, size: Float,
         lp: LinearLayout.LayoutParams, onTap: () -> Unit
     ): Pair<FrameLayout, TextView> {
-        val c = cell(bg, lp)
+        val c = cell(gray, lp)
         val tv = label(c, text, size)
         c.setOnClickListener { onTap() }
         return c to tv
     }
 
-    private fun iconCell(
-        kind: Int, bg: Int, lp: LinearLayout.LayoutParams
-    ): FrameLayout {
-        val c = cell(bg, lp)
+    private fun iconCell(kind: Int, gray: Boolean, lp: LinearLayout.LayoutParams): FrameLayout {
+        val c = cell(gray, lp)
         c.addView(
             ImageView(context).apply {
-                setImageDrawable(PadIcon(kind, 0xFF374151.toInt()))
+                setImageDrawable(PadIcon(kind, T.icon))
                 layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
             }
         )
         return c
     }
 
-    // চেপে ধরলে বারবার কাজ করে
+    // চেপে ধরলে বারবার কাজ করে, ছাড়লে বা আঙুল সরে গেলে থামে
     private fun holdRepeat(v: View, action: () -> Unit) {
+        var held = false
         var repeat: Runnable? = null
+
         fun stop(view: View) {
+            held = false
             view.isPressed = false
             repeat?.let { handler.removeCallbacks(it) }
             repeat = null
         }
+
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.parent?.requestDisallowInterceptTouchEvent(true)
+                    stop(view)
+                    held = true
                     view.isPressed = true
                     action()
                     val r = object : Runnable {
                         override fun run() {
+                            // আঙুল না থাকলে বা প্যানেল ঢাকা পড়লে থামে
+                            if (!held || !view.isPressed || !view.isShown) {
+                                stop(view)
+                                return
+                            }
                             action()
-                            handler.postDelayed(this, 60)
+                            handler.postDelayed(this, repeatMs)
                         }
                     }
                     repeat = r
-                    handler.postDelayed(r, 400)
+                    handler.postDelayed(r, holdDelayMs)
                 }
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> stop(view)
@@ -224,7 +241,7 @@ class NumberPad(
     }
 
     private fun digitCell(d: Int): FrameLayout {
-        val (c, tv) = textCell(bangla[d], whiteKey, digitSize, lpH()) {
+        val (c, tv) = textCell(bangla[d], false, digitSize(), lpH()) {
             onType(if (useEnglish) english[d] else bangla[d])
         }
         digitViews.add(tv to d)
@@ -238,7 +255,10 @@ class NumberPad(
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(sidePadDp), dp(topBottomPadDp), dp(sidePadDp), dp(topBottomPadDp))
+            setPadding(
+                dp(KeyboardSizes.sidePadDp), dp(KeyboardSizes.topBottomPadDp),
+                dp(KeyboardSizes.sidePadDp), dp(KeyboardSizes.topBottomPadDp)
+            )
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(heightDp)
             )
@@ -252,15 +272,15 @@ class NumberPad(
             )
         }
         for (op in listOf("+", "-", "*", "/")) {
-            left.addView(textCell(op, whiteKey, 22f, lpV()) { onType(op) }.first)
+            left.addView(textCell(op, false, opSize(), lpV()) { onType(op) }.first)
         }
-        left.addView(textCell("কখগ", grayKey, 18f, lpV()) { onLetters() }.first)
+        left.addView(textCell("কখগ", true, smallSize(), lpV()) { onLetters() }.first)
         root.addView(left)
 
         // মাঝের সরু দাগ
         root.addView(
             View(context).apply {
-                setBackgroundColor(0xFFCBD5E1.toInt())
+                setBackgroundColor(T.line)
                 layoutParams = LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT)
                     .apply { setMargins(dp(3), dp(8), dp(3), dp(8)) }
             }
@@ -290,9 +310,9 @@ class NumberPad(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        lastRow.addView(textCell(".", whiteKey, digitSize, lpH()) { onType(".") }.first)
+        lastRow.addView(textCell(".", false, digitSize(), lpH()) { onType(".") }.first)
         lastRow.addView(digitCell(0))
-        lastRow.addView(textCell("␣", whiteKey, 20f, lpH()) { onType(" ") }.first)
+        lastRow.addView(textCell("␣", false, opSize(), lpH()) { onType(" ") }.first)
         grid.addView(lastRow)
         root.addView(grid)
 
@@ -303,20 +323,20 @@ class NumberPad(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
             ).apply { setMargins(dp(3), 0, 0, 0) }
         }
-        right.addView(textCell("%", grayKey, 22f, lpV()) { onType("%") }.first)
+        right.addView(textCell("%", true, opSize(), lpV()) { onType("%") }.first)
 
-        val (toggleCell, toggleText) = textCell("123", grayKey, 20f, lpV()) {
+        val (toggleCell, toggleText) = textCell("123", true, smallSize(), lpV()) {
             useEnglish = !useEnglish
             refreshDigits()
         }
         toggleView = toggleText
         right.addView(toggleCell)
 
-        val back = iconCell(0, grayKey, lpV())
+        val back = iconCell(0, true, lpV())
         holdRepeat(back) { onDelete() }
         right.addView(back)
 
-        val enter = iconCell(1, grayKey, lpV())
+        val enter = iconCell(1, true, lpV())
         enter.setOnClickListener { onEnter() }
         right.addView(enter)
         root.addView(right)
