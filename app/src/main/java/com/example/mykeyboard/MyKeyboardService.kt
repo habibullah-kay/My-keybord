@@ -25,15 +25,16 @@ class MyKeyboardService : InputMethodService() {
     private val S = KeyboardSizes
     private val layout get() = Layouts.current
 
-    private val hintColor = 0xFF9CA3AF.toInt()
-    private val iconColor = 0xFF374151.toInt()
-    private val capsLockBg = 0xFF9CA3AF.toInt()
+    // রং আসে থিম থেকে (KeyboardTheme.kt), মাপের কিছু অংশ সেটিংস থেকে
+    private val T get() = KeyboardThemes.current
 
-    // কী-র রং
-    private val letterKeyColor = 0xFFFFFFFF.toInt()      // অক্ষরের কী
-    private val letterPressedColor = 0xFFD4D8DD.toInt()  // অক্ষরের কী চাপলে (হালকা ছাই)
-    private val funcKeyColor = 0xFFD1D5DB.toInt()        // শিফট, মোছা, স্পেস ইত্যাদি
-    private val funcPressedColor = 0xFFBFC5CE.toInt()    // সেগুলো চাপলে
+    // লেখার সাইজ (সেটিংস থেকে)
+    private fun keyTextSize(): Float = KeyboardSettings.keyTextSp.toFloat()
+    private fun smallTextSize(): Float = (KeyboardSettings.keyTextSp - 2).toFloat()
+    private fun hintTextSize(): Float = (KeyboardSettings.keyTextSp / 2f).coerceAtLeast(8f)
+
+    // যে সেটিংসে কিবোর্ডের চেহারা শেষবার বানানো হয়েছিল
+    private var builtSignature = ""
 
     // লং প্রেসের ব্যবস্থা (LongPress.kt)
     private val longPress by lazy { LongPress(this) }
@@ -108,6 +109,8 @@ class MyKeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        KeyboardSettings.load(this)
+
         // ফোনে জমা থাকা পছন্দের লেআউট
         Layouts.current = Layouts.chosen(this)
 
@@ -155,7 +158,7 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
-    private fun keyBackground(normal: Int, pressed: Int = funcPressedColor): StateListDrawable {
+    private fun keyBackground(normal: Int, pressed: Int): StateListDrawable {
         fun shape(color: Int) = GradientDrawable().apply {
             cornerRadius = dp(6).toFloat()
             setColor(color)
@@ -166,14 +169,18 @@ class MyKeyboardService : InputMethodService() {
         }
     }
 
+    // শিফট, মোছা, স্পেস ইত্যাদির কী-র ব্যাকগ্রাউন্ড
+    private fun funcBackground(normal: Int = T.funcKey): StateListDrawable =
+        keyBackground(normal, T.funcPressed)
+
     private fun key(label: String, weight: Float, onTap: () -> Unit): Button {
         return Button(this).apply {
             tag = KeyGrid.KEY_TAG
             text = label
             isAllCaps = false
-            textSize = 16f
-            setTextColor(0xFF111827.toInt())
-            background = keyBackground(funcKeyColor)
+            textSize = smallTextSize()
+            setTextColor(T.text)
+            background = funcBackground()
             setPadding(0, 0, 0, 0)
             layoutParams = cellLp(weight)
             setOnClickListener { onTap() }
@@ -184,13 +191,13 @@ class MyKeyboardService : InputMethodService() {
     private fun textKey(label: String, weight: Float, longOpts: List<String>): FrameLayout {
         val tv = TextView(this).apply {
             text = label
-            textSize = 18f
+            textSize = keyTextSize()
             gravity = Gravity.CENTER
-            setTextColor(0xFF111827.toInt())
+            setTextColor(T.text)
         }
         return FrameLayout(this).apply {
             tag = KeyGrid.KEY_TAG
-            background = keyBackground(funcKeyColor)
+            background = funcBackground()
             isClickable = true
             layoutParams = cellLp(weight)
             addView(
@@ -221,9 +228,9 @@ class MyKeyboardService : InputMethodService() {
     private fun iconKey(kind: Int, weight: Float, onTap: () -> Unit): ImageView {
         return ImageView(this).apply {
             tag = KeyGrid.KEY_TAG
-            setImageDrawable(IconDrawable(kind, iconColor))
+            setImageDrawable(IconDrawable(kind, T.icon))
             scaleType = ImageView.ScaleType.FIT_XY
-            background = keyBackground(funcKeyColor)
+            background = funcBackground()
             setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
             layoutParams = cellLp(weight)
@@ -256,21 +263,21 @@ class MyKeyboardService : InputMethodService() {
     private fun letterKey(i: Int, weight: Float): FrameLayout {
         val main = TextView(this).apply {
             text = currentList()[i]
-            textSize = 18f
-            setTextColor(0xFF111827.toInt())
+            textSize = keyTextSize()
+            setTextColor(T.text)
             gravity = Gravity.CENTER
         }
         val hint = TextView(this).apply {
             text = hintFor(i)
-            textSize = 9f
-            setTextColor(hintColor)
+            textSize = hintTextSize()
+            setTextColor(T.hint)
         }
         letterKeys.add(LetterKey(main, hint))
 
         return FrameLayout(this).apply {
             tag = KeyGrid.KEY_TAG
             // চাপলে হালকা ছাই রং হয়
-            background = keyBackground(letterKeyColor, letterPressedColor)
+            background = keyBackground(T.letterKey, T.letterPressed)
             isClickable = true
             layoutParams = cellLp(weight)
             addView(
@@ -372,15 +379,15 @@ class MyKeyboardService : InputMethodService() {
     private fun spaceBar(weight: Float): View {
         val frame = FrameLayout(this).apply {
             tag = KeyGrid.KEY_TAG
-            background = keyBackground(funcKeyColor)
+            background = funcBackground()
             layoutParams = cellLp(weight)
         }
         frame.addView(
             TextView(this).apply {
                 text = Layouts.current.name
-                textSize = 16f
+                textSize = smallTextSize()
                 gravity = Gravity.CENTER
-                setTextColor(0xFF111827.toInt())
+                setTextColor(T.text)
             },
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -390,9 +397,9 @@ class MyKeyboardService : InputMethodService() {
         frame.addView(
             TextView(this).apply {
                 text = "‹"
-                textSize = 22f
+                textSize = keyTextSize() + 4
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(0xFF6B7280.toInt())
+                setTextColor(T.chevron)
             },
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -403,9 +410,9 @@ class MyKeyboardService : InputMethodService() {
         frame.addView(
             TextView(this).apply {
                 text = "›"
-                textSize = 22f
+                textSize = keyTextSize() + 4
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(0xFF6B7280.toInt())
+                setTextColor(T.chevron)
             },
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -573,12 +580,19 @@ class MyKeyboardService : InputMethodService() {
     // এন্টার কী-র আইকন: সার্চ বক্সে সার্চ, নইলে এন্টার
     private fun applyEnterIcon() {
         val kind = if (searchMode) IconKind.SEARCH else IconKind.ENTER
-        enterKey?.setImageDrawable(IconDrawable(kind, iconColor))
+        enterKey?.setImageDrawable(IconDrawable(kind, T.icon))
     }
 
     // ইনপুট বক্সের ধরন দেখে ব্যবস্থা নেয় (InputInfo.kt)
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+
+        // সেটিংস অ্যাপে কিছু বদলে থাকলে নতুন মান পড়ে, চেহারা বদলালে কিবোর্ড নতুন করে বানায়
+        KeyboardSettings.load(this)
+        if (builtSignature.isNotEmpty() && builtSignature != KeyboardSettings.viewSignature()) {
+            setInputView(onCreateInputView())
+        }
+
         val input = InputInfo.from(info)
 
         inPassword = input.isPassword
@@ -612,6 +626,9 @@ class MyKeyboardService : InputMethodService() {
     // ---------- কিবোর্ড বানানো ----------
 
     override fun onCreateInputView(): View {
+        KeyboardSettings.load(this)
+        builtSignature = KeyboardSettings.viewSignature()
+
         onSymbols = false
         shiftState = 0
         panelState = 0
@@ -682,7 +699,7 @@ class MyKeyboardService : InputMethodService() {
         // বার + কিবোর্ড/প্যানেল একসাথে
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFE5E7EB.toInt())
+            setBackgroundColor(T.background)
             addView(bar)
             addView(keys)
             addView(panel)
@@ -712,10 +729,10 @@ class MyKeyboardService : InputMethodService() {
         modeKey?.text = if (onSymbols) layout.lettersToggle else layout.symbolsToggle
 
         val kind = if (isShifted()) IconKind.SHIFT_FILLED else IconKind.SHIFT
-        shiftKey?.setImageDrawable(IconDrawable(kind, iconColor))
+        shiftKey?.setImageDrawable(IconDrawable(kind, T.icon))
         // আটকানো অবস্থায় (ক্যাপস লক বা সংখ্যার দ্বিতীয় পাতা) শিফট কী-র রং গাঢ় হয়
-        shiftKey?.background = keyBackground(
-            if (shiftState == 2) capsLockBg else funcKeyColor
+        shiftKey?.background = funcBackground(
+            if (shiftState == 2) T.capsLock else T.funcKey
         )
     }
 
