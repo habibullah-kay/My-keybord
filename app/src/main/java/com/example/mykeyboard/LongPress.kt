@@ -24,16 +24,20 @@ sealed class LongResult {
 class LongPress(private val context: Context) {
 
     // =====================================================
-    //  মাপ ও সময় (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ ও সময় (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
     // =====================================================
     private val delayMs = 350L           // কতক্ষণ চেপে ধরলে লং প্রেসের বক্স আসবে
-    private val textSizeSp = 18f         // লং প্রেস বক্সের লেখার সাইজ
-    private val previewSizeSp = 24f      // প্রিভিউ বক্সের অক্ষরের সাইজ
     private val stepFraction = 0.6f      // আঙুল কী-র কতটা অংশ ডানে সরালে পরের ঘর (কী-র চওড়ার ভাগ)
     private val rowStepFraction = 0.7f   // আঙুল কী-র উচ্চতার কতটা অংশ ওপরে সরালে ওপরের সারি
     private val boxGapDp = 4             // কী ও বক্সের মাঝের ফাঁক
     private val twoRowsAbove = 3         // এর চেয়ে বেশি অপশন হলে দুই সারি
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
+
+    // লেখার সাইজ (সেটিংসের লেখার সাইজ থেকে)
+    private fun cellTextSize(): Float = KeyboardSettings.keyTextSp.toFloat()
+    private fun previewTextSize(): Float = KeyboardSettings.keyTextSp.toFloat() + 6f
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -54,6 +58,13 @@ class LongPress(private val context: Context) {
 
     private fun dp(v: Int) = (context.resources.displayMetrics.density * v + 0.5f).toInt()
 
+    // বক্সের ব্যাকগ্রাউন্ড (সাদা বা গাঢ় থিমে গাঢ়, আউটলাইনসহ)
+    private fun boxBg(): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(6).toFloat()
+        setColor(T.popupBg)
+        setStroke(dp(1), T.popupStroke)
+    }
+
     // ---------- প্রিভিউ বক্স (চাপলেই কী-র ওপরে অক্ষর) ----------
 
     private fun showPreview(anchor: View, text: String) {
@@ -63,14 +74,10 @@ class LongPress(private val context: Context) {
         val h = anchor.height
         val tv = TextView(context).apply {
             this.text = text
-            textSize = previewSizeSp
+            textSize = previewTextSize()
             gravity = Gravity.CENTER
-            setTextColor(0xFF111827.toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFB0B7C3.toInt())
-            }
+            setTextColor(T.text)
+            background = boxBg()
         }
         val pw = PopupWindow(tv, w, h)
         pw.isClippingEnabled = false
@@ -97,9 +104,9 @@ class LongPress(private val context: Context) {
     private fun makeCell(text: String, w: Int, h: Int): TextView {
         return TextView(context).apply {
             this.text = text
-            textSize = textSizeSp
+            textSize = cellTextSize()
             gravity = Gravity.CENTER
-            setTextColor(0xFF111827.toInt())
+            setTextColor(T.text)
             layoutParams = LinearLayout.LayoutParams(w, h)
         }
     }
@@ -120,11 +127,7 @@ class LongPress(private val context: Context) {
 
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), 0xFFB0B7C3.toInt())
-            }
+            background = boxBg()
         }
 
         // ঘরগুলো সংখ্যার ক্রমে সাজানো থাকে
@@ -174,7 +177,7 @@ class LongPress(private val context: Context) {
             tv.background = if (idx == sel) {
                 GradientDrawable().apply {
                     cornerRadius = dp(6).toFloat()
-                    setColor(0xFFDBEAFE.toInt())
+                    setColor(T.popupHighlight)
                 }
             } else {
                 null
