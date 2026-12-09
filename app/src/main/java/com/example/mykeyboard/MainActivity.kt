@@ -148,7 +148,7 @@ class MainActivity : Activity() {
             this.text = text
             textSize = size
             setTextColor(color)
-            if (bold) isFakeBoldText = true
+            if (bold) paint.isFakeBoldText = true
         }
 
     private fun button(text: String, filled: Boolean, onClick: () -> Unit): TextView =
@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             this.text = text
             textSize = 16f
             gravity = Gravity.CENTER
-            isFakeBoldText = true
+            paint.isFakeBoldText = true
             setTextColor(if (filled) 0xFFFFFFFF.toInt() else accent)
             background = if (filled) {
                 roundBg(accent, 12)
@@ -258,7 +258,7 @@ class MainActivity : Activity() {
                 text = "প্র"
                 textSize = 38f
                 gravity = Gravity.CENTER
-                isFakeBoldText = true
+                paint.isFakeBoldText = true
                 setTextColor(0xFFFFFFFF.toInt())
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
