@@ -52,20 +52,20 @@ class EmojiPanel(
 ) {
 
     // =====================================================
-    //  মাপ ও রং (এখানের সংখ্যা বদলে ঠিক করুন)
+    //  মাপ (এখানের সংখ্যা বদলে ঠিক করুন), রং আসে থিম থেকে
     // =====================================================
     private val columns = 8            // এক সারিতে কয়টা ইমোজি
-    private val cellHeightDp = 46      // একটা ইমোজির ঘরের উচ্চতা
+    private val cellHeightDp = 44      // একটা ইমোজির ঘরের উচ্চতা
     private val emojiSize = 26f        // ইমোজির সাইজ
-    private val bottomBarDp = 44       // নিচের ট্যাব সারির উচ্চতা
+    private val tabBarDp = 40          // ওপরের ট্যাব সারির উচ্চতা
+    private val bottomBarDp = 40       // নিচের সারির (কখগ, স্পেস, ব্যাকস্পেস) উচ্চতা
     private val sidePadDp = 6          // দুপাশের জায়গা
     private val topBottomPadDp = 4     // ওপর-নিচের জায়গা
     private val holdDelayMs = 400L     // কতক্ষণ চেপে ধরলে একটানা মোছা শুরু
     private val repeatMs = 60L         // একটানা মোছার সময় প্রতিবারের মাঝের সময়
-    private val grayKey = 0xFFD1D5DB.toInt()
-    private val textColor = 0xFF111827.toInt()
-    private val hintColor = 0xFF6B7280.toInt()
     // =====================================================
+
+    private val T get() = KeyboardThemes.current
 
     private val recent = EmojiRecent(context)
     private val handler = Handler(Looper.getMainLooper())
@@ -186,7 +186,7 @@ class EmojiPanel(
             setColor(color)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0xFFBFC5CE.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(T.funcPressed))
             addState(intArrayOf(), shape(normal))
         }
     }
@@ -220,7 +220,7 @@ class EmojiPanel(
                     text = "এখনো কোনো ইমোজি ব্যবহার করা হয়নি"
                     textSize = 15f
                     gravity = Gravity.CENTER
-                    setTextColor(hintColor)
+                    setTextColor(T.hint)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(90)
                     )
@@ -255,7 +255,7 @@ class EmojiPanel(
             tv.background = if (i == index) {
                 GradientDrawable().apply {
                     cornerRadius = dp(8).toFloat()
-                    setColor(0xFFFFFFFF.toInt())
+                    setColor(T.letterKey)
                 }
             } else {
                 null
@@ -271,7 +271,7 @@ class EmojiPanel(
         if (selected == 0) fillGrid()
     }
 
-    // ---------- নিচের সারি ----------
+    // ---------- ওপরের ট্যাব সারি ----------
 
     private fun tabCell(label: String, index: Int): TextView {
         return TextView(context).apply {
@@ -280,18 +280,20 @@ class EmojiPanel(
             gravity = Gravity.CENTER
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                .apply { setMargins(dp(1), dp(3), dp(1), dp(3)) }
+                .apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
             setOnClickListener { select(index) }
         }
     }
+
+    // ---------- নিচের সারি: কখগ | স্পেস | ব্যাকস্পেস ----------
 
     private fun backButton(): TextView {
         return TextView(context).apply {
             text = "কখগ"
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(textColor)
-            background = pressBg(grayKey, 8)
+            setTextColor(T.text)
+            background = pressBg(T.funcKey, 8)
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.6f)
                 .apply { setMargins(dp(2), dp(3), dp(4), dp(3)) }
@@ -299,14 +301,29 @@ class EmojiPanel(
         }
     }
 
+    // স্পেস কী (ইমোজির মাঝে ফাঁকা দিতে)
+    private fun spaceButton(): TextView {
+        return TextView(context).apply {
+            text = "␣"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(T.chevron)
+            background = pressBg(T.funcKey, 8)
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 4f)
+                .apply { setMargins(dp(4), dp(3), dp(4), dp(3)) }
+            setOnClickListener { onType(" ") }
+        }
+    }
+
     // ব্যাকস্পেস: একবার চাপলে একবার মোছে, চেপে ধরলে একটানা মোছে, ছাড়লেই থামে
     private fun deleteButton(): ImageView {
         val btn = ImageView(context).apply {
-            setImageDrawable(IconDrawable(IconKind.BACKSPACE, 0xFF374151.toInt()))
-            background = pressBg(grayKey, 8)
+            setImageDrawable(IconDrawable(IconKind.BACKSPACE, T.icon))
+            background = pressBg(T.funcKey, 8)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.6f)
                 .apply { setMargins(dp(4), dp(3), dp(2), dp(3)) }
 
             setOnTouchListener { v, e ->
@@ -356,7 +373,35 @@ class EmojiPanel(
             )
         }
 
-        // ওপরে স্ক্রল করা ইমোজির গ্রিড
+        // ওপরে ট্যাব সারি: সম্প্রতি + ছয় ক্যাটাগরি, পুরো চওড়ায়
+        val tabs = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(tabBarDp)
+            )
+        }
+        val recentTab = tabCell("🕒", 0)
+        tabViews.add(recentTab)
+        tabs.addView(recentTab)
+        categories.forEachIndexed { i, c ->
+            val tab = tabCell(c.first, i + 1)
+            tabViews.add(tab)
+            tabs.addView(tab)
+        }
+        root.addView(tabs)
+
+        // ট্যাব সারির নিচে সরু দাগ
+        root.addView(
+            View(context).apply {
+                setBackgroundColor(T.line)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+                )
+            }
+        )
+
+        // মাঝে স্ক্রল করা ইমোজির গ্রিড
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -371,7 +416,7 @@ class EmojiPanel(
         scrollView = scroll
         root.addView(scroll)
 
-        // নিচের সারি: কখগ | সম্প্রতি + ছয় ট্যাব | ব্যাকস্পেস
+        // নিচের সারি: কখগ | স্পেস | ব্যাকস্পেস
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -380,15 +425,7 @@ class EmojiPanel(
             )
         }
         bottom.addView(backButton())
-
-        val recentTab = tabCell("🕒", 0)
-        tabViews.add(recentTab)
-        bottom.addView(recentTab)
-        categories.forEachIndexed { i, c ->
-            val tab = tabCell(c.first, i + 1)
-            tabViews.add(tab)
-            bottom.addView(tab)
-        }
+        bottom.addView(spaceButton())
         bottom.addView(deleteButton())
         root.addView(bottom)
 
