@@ -495,7 +495,7 @@ class ClipboardPanel(
                 text = "Delete folder?"
                 textSize = itemTextSize() + 2
                 setTextColor(T.text)
-                isFakeBoldText = true
+                paint.isFakeBoldText = true
             }
         )
         card.addView(
@@ -526,7 +526,7 @@ class ClipboardPanel(
                 text = "Delete"
                 textSize = itemTextSize() + 1
                 setTextColor(T.danger)
-                isFakeBoldText = true
+                paint.isFakeBoldText = true
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true
                 setOnClickListener {
