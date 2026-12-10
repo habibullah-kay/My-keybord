@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 // কিবোর্ডের সারিগুলোর অদৃশ্য আবরণ
 // কী-র ফাঁক, বাইরের কিনারা বা খালি জায়গায় চাপলেও সবচেয়ে কাছের কী-তে টাচ পৌঁছে দেয়
 // দেখতে কিছুই বদলায় না, শুধু টাচের এলাকা বাড়ে
+// কী-তে আঙুল পড়লে ভাইব্রেশন ও শব্দ চালায় (KeyFeedback.kt)
 class KeyGrid(context: Context) : LinearLayout(context) {
 
     companion object {
@@ -114,6 +115,10 @@ class KeyGrid(context: Context) : LinearLayout(context) {
                 val t = nearest(ev.getX(idx), ev.getY(idx)) ?: return false
                 val a = Active(t, ev.eventTime)
                 active[id] = a
+
+                // কী-তে আঙুল পড়লে ভাইব্রেশন ও শব্দ
+                KeyFeedback.press(context)
+
                 send(a, MotionEvent.ACTION_DOWN, ev, idx)
                 return true
             }
